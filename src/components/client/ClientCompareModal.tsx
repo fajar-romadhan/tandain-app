@@ -10,6 +10,7 @@ import {
   ZoomOut,
   AlertCircle,
   Lock,
+  Grid,
 } from 'lucide-react';
 import type { Photo } from '../../types';
 import { PhotoWatermark } from '../common/PhotoWatermark';
@@ -28,13 +29,14 @@ interface ClientCompareModalProps {
   onClose: () => void;
 }
 
-/** Pilih resolusi hemat RAM HP (=w800) dan naik ke =w1200 hanya saat klien memperbesar foto */
-function getComparePhotoSrc(photo: Photo, zoomed: boolean): string {
+/** Pilih resolusi hemat RAM HP (=w800) dan naik ke =w1200 hanya saat klien zoom */
+function getComparePhotoSrc(photo: Photo, size: 'thumb' | 'normal' | 'zoom'): string {
   const isNarrowMobile = typeof window !== 'undefined' && window.innerWidth <= 480;
   const baseUrl = photo.url || photo.thumbnailUrl || '';
   if (!baseUrl) return '';
   if (baseUrl.includes('lh3.googleusercontent.com')) {
-    const targetSize = zoomed ? '=w1200' : isNarrowMobile ? '=w800' : '=w1000';
+    const targetSize =
+      size === 'thumb' ? '=w300' : size === 'zoom' ? '=w1200' : isNarrowMobile ? '=w800' : '=w1000';
     return baseUrl.replace(/=w\d+/i, targetSize);
   }
   return baseUrl;
@@ -42,8 +44,8 @@ function getComparePhotoSrc(photo: Photo, zoomed: boolean): string {
 
 function getShortPhotoLabel(name: string): string {
   const withoutExt = name.replace(/\.[^.]+$/, '');
-  if (withoutExt.length <= 14) return withoutExt;
-  return `…${withoutExt.slice(-10)}`;
+  if (withoutExt.length <= 12) return withoutExt;
+  return `…${withoutExt.slice(-8)}`;
 }
 
 export const ClientCompareModal: React.FC<ClientCompareModalProps> = ({
@@ -80,15 +82,21 @@ export const ClientCompareModal: React.FC<ClientCompareModalProps> = ({
   const [panOffset, setPanOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
+  // Quick 1-tap visual thumbnail picker drawer for swapping Photo A or Photo B directly
+  const [pickerSlot, setPickerSlot] = useState<'A' | 'B' | null>(null);
+  const [pickerFilter, setPickerFilter] = useState<'all' | 'selected'>('all');
+
   const isPanningRef = useRef(false);
   const panStartRef = useRef({ x: 0, y: 0 });
   const currentPanRef = useRef({ x: 0, y: 0 });
   const lastTapRef = useRef(0);
 
+  // Horizontal swipe gesture per slot when not zoomed (natural mobile feel)
+  const swipeStartRef = useRef<{ x: number; y: number; slot: 'A' | 'B' } | null>(null);
+
   const photoA = photos[indexA];
   const photoB = photos[indexB];
 
-  // Lock body scroll while compare modal is open
   useEffect(() => {
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -100,22 +108,23 @@ export const ClientCompareModal: React.FC<ClientCompareModalProps> = ({
     };
   }, []);
 
-  // Keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        if (pickerSlot) setPickerSlot(null);
+        else onClose();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  }, [onClose, pickerSlot]);
 
   useEffect(() => {
     if (!toastMsg) return;
-    const t = setTimeout(() => setToastMsg(null), 2800);
+    const t = setTimeout(() => setToastMsg(null), 2600);
     return () => clearTimeout(t);
   }, [toastMsg]);
 
-  // Reset pan when zoom resets
   const resetZoom = () => {
     setZoomScale(1);
     setPanOffset({ x: 0, y: 0 });
@@ -131,8 +140,7 @@ export const ClientCompareModal: React.FC<ClientCompareModalProps> = ({
   };
 
   // Auto-layout adaptif untuk HP portrait:
-  // - Keduanya portrait (ratio < 0.95) -> Kiri-Kanan
-  // - Salah satu/keduanya landscape (ratio >= 0.95) -> Atas-Bawah agar wajah tetap lebar di layar 360-430px
+  // Keduanya portrait -> Kiri-Kanan; ada landscape -> Atas-Bawah agar wajah tetap lebar
   const effectiveLayout = useMemo<'side' | 'stack'>(() => {
     if (manualLayout) return manualLayout;
     if (!isMobileViewport) return 'side';
@@ -174,6 +182,24 @@ export const ClientCompareModal: React.FC<ClientCompareModalProps> = ({
     }
   };
 
+  const handlePickFromDrawer = (idx: number) => {
+    if (!pickerSlot) return;
+    resetZoom();
+    if (pickerSlot === 'A') {
+      if (idx === indexB && safeCount > 1) {
+        // Swap cleanly if user picks the exact photo currently in B
+        setIndexB(indexA);
+      }
+      setIndexA(idx);
+    } else {
+      if (idx === indexA && safeCount > 1) {
+        setIndexA(indexB);
+      }
+      setIndexB(idx);
+    }
+    setPickerSlot(null);
+  };
+
   const handleSelectPhoto = (photo: Photo) => {
     if (locked) {
       setToastMsg('Galeri sudah dikunci fotografer (mode lihat saja).');
@@ -188,10 +214,15 @@ export const ClientCompareModal: React.FC<ClientCompareModalProps> = ({
       setToastMsg(`Kuota ${quota} foto sudah penuh! Batalkan salah satu foto dulu ya.`);
       return;
     }
+    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+      try {
+        navigator.vibrate(alreadySelected ? 10 : [15, 25, 15]);
+      } catch {}
+    }
     onToggleSelect(photo.name);
   };
 
-  const handlePanelPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+  const handlePanelPointerDown = (slot: 'A' | 'B', e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     if (zoomScale > 1.05) {
       isPanningRef.current = true;
@@ -202,6 +233,8 @@ export const ClientCompareModal: React.FC<ClientCompareModalProps> = ({
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
       } catch {}
+    } else {
+      swipeStartRef.current = { x: e.clientX, y: e.clientY, slot };
     }
   };
 
@@ -220,6 +253,20 @@ export const ClientCompareModal: React.FC<ClientCompareModalProps> = ({
       try {
         e.currentTarget.releasePointerCapture(e.pointerId);
       } catch {}
+      return;
+    }
+
+    if (swipeStartRef.current) {
+      const dx = e.clientX - swipeStartRef.current.x;
+      const dy = e.clientY - swipeStartRef.current.y;
+      const slot = swipeStartRef.current.slot;
+      swipeStartRef.current = null;
+
+      // Natural swipe left/right on either photo to switch to adjacent photo
+      if (Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+        stepSlot(slot, dx < 0 ? 1 : -1);
+        return;
+      }
     }
   };
 
@@ -231,6 +278,14 @@ export const ClientCompareModal: React.FC<ClientCompareModalProps> = ({
     lastTapRef.current = now;
   };
 
+  const pickerPhotos = useMemo(() => {
+    return photos
+      .map((photo, idx) => ({ photo, idx }))
+      .filter(({ photo }) =>
+        pickerFilter === 'selected' ? selectedFileNames.includes(photo.name) : true
+      );
+  }, [photos, pickerFilter, selectedFileNames]);
+
   if (!photoA || !photoB) return null;
 
   const isSelectedA = selectedFileNames.includes(photoA.name);
@@ -238,7 +293,7 @@ export const ClientCompareModal: React.FC<ClientCompareModalProps> = ({
 
   const renderPanel = (slot: 'A' | 'B', photo: Photo, isSelected: boolean, photoIdx: number) => {
     const badgeColor = slot === 'A' ? '#0A84FF' : '#AF52DE';
-    const imgSrc = getComparePhotoSrc(photo, zoomScale > 1.05);
+    const imgSrc = getComparePhotoSrc(photo, zoomScale > 1.05 ? 'zoom' : 'normal');
 
     return (
       <div
@@ -247,7 +302,7 @@ export const ClientCompareModal: React.FC<ClientCompareModalProps> = ({
         onContextMenu={(e) => {
           if (hasWatermark) e.preventDefault();
         }}
-        onPointerDown={handlePanelPointerDown}
+        onPointerDown={(e) => handlePanelPointerDown(slot, e)}
         onPointerMove={handlePanelPointerMove}
         onPointerUp={handlePanelPointerUp}
         onPointerCancel={handlePanelPointerUp}
@@ -266,8 +321,8 @@ export const ClientCompareModal: React.FC<ClientCompareModalProps> = ({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          touchAction: zoomScale > 1.05 ? 'none' : 'manipulation',
-          cursor: zoomScale > 1.05 ? 'grab' : 'zoom-in',
+          touchAction: 'none',
+          cursor: zoomScale > 1.05 ? 'grab' : 'pointer',
         }}
       >
         <img
@@ -299,8 +354,10 @@ export const ClientCompareModal: React.FC<ClientCompareModalProps> = ({
           <PhotoWatermark studioName={studioName} fileName={photo.name} size="sm" compact />
         )}
 
-        {/* Top-left slot & filename chip */}
+        {/* Slim Non-Blocking Top Overlay: 1-Tap Ganti Foto + Quick Prev/Next */}
         <div
+          onClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
           style={{
             position: 'absolute',
             top: '8px',
@@ -310,32 +367,40 @@ export const ClientCompareModal: React.FC<ClientCompareModalProps> = ({
             alignItems: 'center',
             justifyContent: 'space-between',
             gap: '6px',
-            pointerEvents: 'none',
-            zIndex: 8,
+            zIndex: 10,
           }}
         >
-          <div
+          {/* Tap chip to pick ANY photo from visual grid */}
+          <button
+            type="button"
+            onClick={() => {
+              setPickerFilter('all');
+              setPickerSlot(slot);
+            }}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
               gap: '5px',
-              padding: '3px 8px 3px 4px',
+              height: '30px',
+              padding: '0 9px 0 4px',
               borderRadius: '9999px',
               backgroundColor: 'rgba(10, 10, 14, 0.78)',
-              border: '1px solid rgba(255, 255, 255, 0.16)',
-              backdropFilter: 'blur(8px)',
-              WebkitBackdropFilter: 'blur(8px)',
-              maxWidth: 'calc(100% - 34px)',
+              border: '1px solid rgba(255, 255, 255, 0.2)',
+              backdropFilter: 'blur(10px)',
+              WebkitBackdropFilter: 'blur(10px)',
+              maxWidth: 'calc(100% - 86px)',
+              color: '#FFFFFF',
             }}
+            title={`Ganti foto ${slot} dari daftar galeri`}
           >
             <span
               style={{
-                width: '18px',
-                height: '18px',
+                width: '20px',
+                height: '20px',
                 borderRadius: '50%',
                 backgroundColor: badgeColor,
                 color: '#FFFFFF',
-                fontSize: '10.5px',
+                fontSize: '11px',
                 fontWeight: 800,
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -348,96 +413,99 @@ export const ClientCompareModal: React.FC<ClientCompareModalProps> = ({
             <span
               style={{
                 fontSize: '11px',
-                fontWeight: 600,
-                color: '#FFFFFF',
+                fontWeight: 700,
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap',
               }}
             >
-              {photo.name}
+              {getShortPhotoLabel(photo.name)}
             </span>
-          </div>
-
-          {isSelected && (
             <span
               style={{
-                width: '24px',
-                height: '24px',
-                borderRadius: '50%',
-                backgroundColor: 'var(--heart)',
-                color: '#FFFFFF',
+                fontSize: '10px',
+                fontWeight: 700,
+                color: '#93C5FD',
                 display: 'inline-flex',
                 alignItems: 'center',
-                justifyContent: 'center',
+                gap: '2px',
                 flexShrink: 0,
-                boxShadow: '0 2px 8px rgba(255, 45, 85, 0.5)',
               }}
             >
-              <Heart size={13} fill="#FFFFFF" color="#FFFFFF" />
+              <Grid size={10} /> Ganti
             </span>
-          )}
-        </div>
+          </button>
 
-        {/* Bottom subtle switcher to step adjacent photos inside Compare */}
-        {safeCount > 2 && (
-          <div
-            onClick={(e) => e.stopPropagation()}
-            onPointerDown={(e) => e.stopPropagation()}
-            style={{
-              position: 'absolute',
-              bottom: '6px',
-              left: '50%',
-              transform: 'translateX(-50%)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '2px',
-              padding: '2px 4px',
-              borderRadius: '9999px',
-              backgroundColor: 'rgba(10, 10, 14, 0.72)',
-              border: '1px solid rgba(255, 255, 255, 0.16)',
-              backdropFilter: 'blur(8px)',
-              WebkitBackdropFilter: 'blur(8px)',
-              zIndex: 9,
-            }}
-          >
-            <button
-              type="button"
-              onClick={() => stepSlot(slot, -1)}
-              style={{
-                width: '32px',
-                height: '32px',
-                borderRadius: '50%',
-                color: '#FFFFFF',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-              aria-label={`Foto ${slot} sebelumnya`}
-            >
-              <ChevronLeft size={16} />
-            </button>
-            <span style={{ fontSize: '10.5px', fontWeight: 700, color: 'rgba(255,255,255,0.75)', padding: '0 4px' }}>
-              {photoIdx + 1}/{safeCount}
-            </span>
-            <button
-              type="button"
-              onClick={() => stepSlot(slot, 1)}
-              style={{
-                width: '32px',
-                height: '32px',
-                borderRadius: '50%',
-                color: '#FFFFFF',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-              aria-label={`Foto ${slot} berikutnya`}
-            >
-              <ChevronRight size={16} />
-            </button>
+          {/* Compact adjacent flip buttons (top-right, never blocks subject/bottom!) */}
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+            {safeCount > 2 && (
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  borderRadius: '9999px',
+                  backgroundColor: 'rgba(10, 10, 14, 0.72)',
+                  border: '1px solid rgba(255, 255, 255, 0.16)',
+                  backdropFilter: 'blur(8px)',
+                  WebkitBackdropFilter: 'blur(8px)',
+                  height: '30px',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => stepSlot(slot, -1)}
+                  style={{
+                    width: '28px',
+                    height: '28px',
+                    color: '#FFFFFF',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                  aria-label={`Foto ${slot} sebelumnya`}
+                >
+                  <ChevronLeft size={15} />
+                </button>
+                <span style={{ fontSize: '10px', fontWeight: 700, color: 'rgba(255,255,255,0.72)' }}>
+                  {photoIdx + 1}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => stepSlot(slot, 1)}
+                  style={{
+                    width: '28px',
+                    height: '28px',
+                    color: '#FFFFFF',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                  aria-label={`Foto ${slot} berikutnya`}
+                >
+                  <ChevronRight size={15} />
+                </button>
+              </div>
+            )}
+
+            {isSelected && (
+              <span
+                style={{
+                  width: '26px',
+                  height: '26px',
+                  borderRadius: '50%',
+                  backgroundColor: 'var(--heart)',
+                  color: '#FFFFFF',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  boxShadow: '0 2px 8px rgba(255, 45, 85, 0.5)',
+                }}
+              >
+                <Heart size={13} fill="#FFFFFF" color="#FFFFFF" />
+              </span>
+            )}
           </div>
-        )}
+        </div>
       </div>
     );
   };
@@ -458,7 +526,7 @@ export const ClientCompareModal: React.FC<ClientCompareModalProps> = ({
         animation: 'fadeIn 0.18s ease-out',
       }}
     >
-      {/* Top Bar (Safe-Area Aware) */}
+      {/* Ultra-Clean 1-Line Top Bar (Safe-Area Aware) */}
       <div
         style={{
           display: 'flex',
@@ -474,8 +542,8 @@ export const ClientCompareModal: React.FC<ClientCompareModalProps> = ({
           type="button"
           onClick={onClose}
           style={{
-            width: '44px',
-            height: '44px',
+            width: '38px',
+            height: '38px',
             borderRadius: '50%',
             backgroundColor: 'rgba(255, 255, 255, 0.12)',
             color: '#FFFFFF',
@@ -486,26 +554,33 @@ export const ClientCompareModal: React.FC<ClientCompareModalProps> = ({
           }}
           aria-label="Tutup mode bandingkan"
         >
-          <X size={20} />
+          <X size={19} />
         </button>
 
-        <div style={{ textAlign: 'center', minWidth: 0, flex: 1 }}>
-          <p style={{ fontSize: '11px', fontWeight: 700, color: 'rgba(255,255,255,0.58)', letterSpacing: '0.6px', textTransform: 'uppercase' }}>
-            Bandingkan 2 Foto
-          </p>
-          <p style={{ fontSize: '14px', fontWeight: 800, color: '#FFFFFF' }}>
-            {selectedFileNames.length}/{quota} Dipilih
-          </p>
+        <div
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            padding: '5px 12px',
+            borderRadius: '9999px',
+            backgroundColor: 'rgba(255, 255, 255, 0.08)',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          <Heart size={13} fill="#FF2D55" color="#FF2D55" />
+          <span style={{ fontSize: '13.5px', fontWeight: 800, color: '#FFFFFF' }}>
+            {selectedFileNames.length}/{quota}
+          </span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-          {/* Sync Zoom 2x button */}
+          {/* Sync Zoom 2x */}
           <button
             type="button"
             onClick={toggleZoom}
             style={{
-              height: '44px',
-              minWidth: '44px',
+              height: '36px',
               padding: '0 10px',
               borderRadius: '9999px',
               backgroundColor: zoomScale > 1.05 ? 'rgba(10, 132, 255, 0.35)' : 'rgba(255, 255, 255, 0.12)',
@@ -513,54 +588,39 @@ export const ClientCompareModal: React.FC<ClientCompareModalProps> = ({
               color: zoomScale > 1.05 ? '#64D2FF' : '#FFFFFF',
               display: 'inline-flex',
               alignItems: 'center',
-              justifyContent: 'center',
               gap: '4px',
               fontSize: '12px',
               fontWeight: 700,
+              whiteSpace: 'nowrap',
             }}
-            title={zoomScale > 1.05 ? 'Reset zoom ke 100%' : 'Zoom 2x serentak untuk cek ekspresi'}
-            aria-label="Zoom serentak"
           >
-            {zoomScale > 1.05 ? <ZoomOut size={16} /> : <ZoomIn size={16} />}
+            {zoomScale > 1.05 ? <ZoomOut size={14} /> : <ZoomIn size={14} />}
             <span>{zoomScale > 1.05 ? '1×' : '2×'}</span>
           </button>
 
-          {/* Toggle Kiri-Kanan / Atas-Bawah */}
+          {/* Clear Labelled Layout Switcher */}
           <button
             type="button"
             onClick={() => setManualLayout(effectiveLayout === 'side' ? 'stack' : 'side')}
             style={{
-              width: '44px',
-              height: '44px',
-              borderRadius: '50%',
+              height: '36px',
+              padding: '0 10px',
+              borderRadius: '9999px',
               backgroundColor: 'rgba(255, 255, 255, 0.12)',
               border: '1px solid rgba(255, 255, 255, 0.14)',
               color: '#FFFFFF',
               display: 'inline-flex',
               alignItems: 'center',
-              justifyContent: 'center',
+              gap: '5px',
+              fontSize: '11.5px',
+              fontWeight: 700,
+              whiteSpace: 'nowrap',
             }}
-            title={effectiveLayout === 'side' ? 'Ubah ke tampilan Atas-Bawah' : 'Ubah ke tampilan Kiri-Kanan'}
-            aria-label="Ganti posisi bandingkan"
           >
-            {effectiveLayout === 'side' ? <Rows2 size={18} /> : <Columns2 size={18} />}
+            {effectiveLayout === 'side' ? <Rows2 size={14} /> : <Columns2 size={14} />}
+            <span>{effectiveLayout === 'side' ? 'Atas-Bawah' : 'Kiri-Kanan'}</span>
           </button>
         </div>
-      </div>
-
-      {/* Micro helper hint */}
-      <div
-        style={{
-          textAlign: 'center',
-          fontSize: '11.5px',
-          color: 'rgba(255, 255, 255, 0.6)',
-          padding: '5px 12px',
-          flexShrink: 0,
-        }}
-      >
-        {zoomScale > 1.05
-          ? '🔍 Geser salah satu foto untuk memeriksa detail wajah serentak • Ketuk 2× reset'
-          : 'Ketuk 2× foto untuk Zoom 2× serentak • Pakai tombol ‹ › untuk ganti pembanding'}
       </div>
 
       {/* Toast message */}
@@ -568,13 +628,13 @@ export const ClientCompareModal: React.FC<ClientCompareModalProps> = ({
         <div
           style={{
             position: 'absolute',
-            top: 'max(68px, calc(env(safe-area-inset-top) + 56px))',
+            top: 'max(64px, calc(env(safe-area-inset-top) + 54px))',
             left: '50%',
             transform: 'translateX(-50%)',
-            zIndex: 30,
+            zIndex: 35,
             backgroundColor: '#FF9500',
             color: '#FFFFFF',
-            padding: '9px 16px',
+            padding: '8px 15px',
             borderRadius: '9999px',
             fontSize: '12.5px',
             fontWeight: 700,
@@ -590,7 +650,7 @@ export const ClientCompareModal: React.FC<ClientCompareModalProps> = ({
         </div>
       )}
 
-      {/* Dual Comparison Stage */}
+      {/* Dual Comparison Stage (Maximized View Area — Swipeable & Double-Tap Zoomable) */}
       <div
         style={{
           flex: 1,
@@ -598,14 +658,14 @@ export const ClientCompareModal: React.FC<ClientCompareModalProps> = ({
           display: 'flex',
           flexDirection: effectiveLayout === 'side' ? 'row' : 'column',
           gap: '8px',
-          padding: '4px 10px 10px',
+          padding: '8px 10px',
         }}
       >
         {renderPanel('A', photoA, isSelectedA, indexA)}
         {renderPanel('B', photoB, isSelectedB, indexB)}
       </div>
 
-      {/* Bottom Action Dock (Thumb Zone, Safe-Area Aware) */}
+      {/* Bottom Action Dock (Ergonomic Thumb Zone) */}
       <div
         style={{
           display: 'flex',
@@ -623,10 +683,10 @@ export const ClientCompareModal: React.FC<ClientCompareModalProps> = ({
           style={{
             flex: 1,
             minHeight: '48px',
-            padding: '8px 12px',
+            padding: '8px 10px',
             borderRadius: '14px',
-            backgroundColor: isSelectedA ? 'var(--heart)' : 'rgba(255, 255, 255, 0.12)',
-            border: isSelectedA ? '1px solid var(--heart)' : '1px solid rgba(10, 132, 255, 0.55)',
+            backgroundColor: isSelectedA ? 'var(--heart)' : 'rgba(255, 255, 255, 0.1)',
+            border: isSelectedA ? '1px solid var(--heart)' : '1.5px solid rgba(10, 132, 255, 0.65)',
             color: '#FFFFFF',
             fontSize: '13.5px',
             fontWeight: 700,
@@ -636,6 +696,7 @@ export const ClientCompareModal: React.FC<ClientCompareModalProps> = ({
             gap: '6px',
             minWidth: 0,
             opacity: locked ? 0.65 : 1,
+            transition: 'all 0.18s ease',
           }}
         >
           {locked ? (
@@ -644,7 +705,7 @@ export const ClientCompareModal: React.FC<ClientCompareModalProps> = ({
             <Heart size={16} fill={isSelectedA ? '#FFFFFF' : 'none'} color="#FFFFFF" style={{ flexShrink: 0 }} />
           )}
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {isSelectedA ? `A Terpilih` : `Pilih A`} ({getShortPhotoLabel(photoA.name)})
+            {isSelectedA ? 'A Terpilih' : 'Pilih A'}
           </span>
         </button>
 
@@ -654,10 +715,10 @@ export const ClientCompareModal: React.FC<ClientCompareModalProps> = ({
           style={{
             flex: 1,
             minHeight: '48px',
-            padding: '8px 12px',
+            padding: '8px 10px',
             borderRadius: '14px',
-            backgroundColor: isSelectedB ? 'var(--heart)' : 'rgba(255, 255, 255, 0.12)',
-            border: isSelectedB ? '1px solid var(--heart)' : '1px solid rgba(175, 82, 222, 0.6)',
+            backgroundColor: isSelectedB ? 'var(--heart)' : 'rgba(255, 255, 255, 0.1)',
+            border: isSelectedB ? '1px solid var(--heart)' : '1.5px solid rgba(175, 82, 222, 0.7)',
             color: '#FFFFFF',
             fontSize: '13.5px',
             fontWeight: 700,
@@ -667,6 +728,7 @@ export const ClientCompareModal: React.FC<ClientCompareModalProps> = ({
             gap: '6px',
             minWidth: 0,
             opacity: locked ? 0.65 : 1,
+            transition: 'all 0.18s ease',
           }}
         >
           {locked ? (
@@ -675,10 +737,245 @@ export const ClientCompareModal: React.FC<ClientCompareModalProps> = ({
             <Heart size={16} fill={isSelectedB ? '#FFFFFF' : 'none'} color="#FFFFFF" style={{ flexShrink: 0 }} />
           )}
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {isSelectedB ? `B Terpilih` : `Pilih B`} ({getShortPhotoLabel(photoB.name)})
+            {isSelectedB ? 'B Terpilih' : 'Pilih B'}
           </span>
         </button>
       </div>
+
+      {/* ─── QUICK VISUAL PHOTO PICKER SHEET (1-TAP SWAP ANY PHOTO A/B) ───── */}
+      {pickerSlot && (
+        <div
+          onClick={() => setPickerSlot(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 2200,
+            backgroundColor: 'rgba(0, 0, 0, 0.65)',
+            backdropFilter: 'blur(6px)',
+            WebkitBackdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'flex-end',
+            justifyContent: 'center',
+            animation: 'fadeIn 0.16s ease-out',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="raw-util-reveal"
+            style={{
+              width: '100%',
+              maxWidth: '540px',
+              maxHeight: '72dvh',
+              backgroundColor: '#16161B',
+              borderTopLeftRadius: '22px',
+              borderTopRightRadius: '22px',
+              border: '1px solid rgba(255, 255, 255, 0.12)',
+              borderBottom: 'none',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              paddingBottom: 'max(14px, env(safe-area-inset-bottom))',
+            }}
+          >
+            {/* Picker Header */}
+            <div
+              style={{
+                padding: '14px 16px 10px',
+                borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '8px',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span
+                  style={{
+                    width: '24px',
+                    height: '24px',
+                    borderRadius: '50%',
+                    backgroundColor: pickerSlot === 'A' ? '#0A84FF' : '#AF52DE',
+                    color: '#FFFFFF',
+                    fontSize: '12px',
+                    fontWeight: 800,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  {pickerSlot}
+                </span>
+                <span style={{ fontSize: '14.5px', fontWeight: 800, color: '#FFFFFF' }}>
+                  Pilih Foto untuk {pickerSlot}
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <div
+                  style={{
+                    display: 'inline-flex',
+                    padding: '2px',
+                    borderRadius: '9999px',
+                    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setPickerFilter('all')}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: '9999px',
+                      fontSize: '11.5px',
+                      fontWeight: 700,
+                      backgroundColor: pickerFilter === 'all' ? '#FFFFFF' : 'transparent',
+                      color: pickerFilter === 'all' ? '#111827' : 'rgba(255, 255, 255, 0.7)',
+                    }}
+                  >
+                    Semua ({photos.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPickerFilter('selected')}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: '9999px',
+                      fontSize: '11.5px',
+                      fontWeight: 700,
+                      backgroundColor: pickerFilter === 'selected' ? '#FF2D55' : 'transparent',
+                      color: pickerFilter === 'selected' ? '#FFFFFF' : 'rgba(255, 255, 255, 0.7)',
+                    }}
+                  >
+                    ❤️ ({selectedFileNames.length})
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setPickerSlot(null)}
+                  style={{
+                    width: '32px',
+                    height: '32px',
+                    borderRadius: '50%',
+                    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+                    color: '#FFFFFF',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                  aria-label="Tutup pemilih foto"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            </div>
+
+            {/* Thumbnail Grid (RAM-safe =w300, watermark-protected) */}
+            <div
+              style={{
+                flex: 1,
+                overflowY: 'auto',
+                padding: '12px',
+                display: 'grid',
+                gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+                gap: '8px',
+              }}
+            >
+              {pickerPhotos.map(({ photo, idx }) => {
+                const isSlotA = idx === indexA;
+                const isSlotB = idx === indexB;
+                const isHearted = selectedFileNames.includes(photo.name);
+                return (
+                  <button
+                    key={photo.id}
+                    type="button"
+                    onClick={() => handlePickFromDrawer(idx)}
+                    className={`no-save-preview ${hasWatermark ? 'watermark-protected' : ''}`}
+                    style={{
+                      position: 'relative',
+                      aspectRatio: '1',
+                      borderRadius: '10px',
+                      overflow: 'hidden',
+                      backgroundColor: '#24242A',
+                      border: isSlotA
+                        ? '2.5px solid #0A84FF'
+                        : isSlotB
+                          ? '2.5px solid #AF52DE'
+                          : '1px solid rgba(255, 255, 255, 0.1)',
+                      padding: 0,
+                    }}
+                  >
+                    <img
+                      src={getComparePhotoSrc(photo, 'thumb')}
+                      alt={photo.name}
+                      loading="lazy"
+                      decoding="async"
+                      draggable={false}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', pointerEvents: 'none' }}
+                    />
+                    {hasWatermark && (
+                      <PhotoWatermark studioName={studioName} size="sm" compact />
+                    )}
+                    {(isSlotA || isSlotB) && (
+                      <span
+                        style={{
+                          position: 'absolute',
+                          top: '4px',
+                          left: '4px',
+                          width: '20px',
+                          height: '20px',
+                          borderRadius: '50%',
+                          backgroundColor: isSlotA ? '#0A84FF' : '#AF52DE',
+                          color: '#FFFFFF',
+                          fontSize: '10.5px',
+                          fontWeight: 800,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        {isSlotA ? 'A' : 'B'}
+                      </span>
+                    )}
+                    {isHearted && (
+                      <span
+                        style={{
+                          position: 'absolute',
+                          top: '4px',
+                          right: '4px',
+                          width: '18px',
+                          height: '18px',
+                          borderRadius: '50%',
+                          backgroundColor: '#FF2D55',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <Heart size={10} fill="#FFFFFF" color="#FFFFFF" />
+                      </span>
+                    )}
+                    <span
+                      style={{
+                        position: 'absolute',
+                        bottom: '3px',
+                        right: '4px',
+                        padding: '1px 5px',
+                        borderRadius: '5px',
+                        backgroundColor: 'rgba(0, 0, 0, 0.65)',
+                        color: '#FFFFFF',
+                        fontSize: '9.5px',
+                        fontWeight: 700,
+                      }}
+                    >
+                      #{idx + 1}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

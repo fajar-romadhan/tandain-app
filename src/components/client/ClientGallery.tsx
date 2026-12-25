@@ -151,15 +151,22 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
     if (!clicked) return;
 
     if (isCompareSelecting) {
-      setCompareIds((prev) => {
-        if (prev.includes(clicked.id)) {
-          return prev.filter((id) => id !== clicked.id);
-        }
-        if (prev.length >= 2) {
-          return [prev[0], clicked.id];
-        }
-        return [...prev, clicked.id];
-      });
+      if (compareIds.includes(clicked.id)) {
+        setCompareIds((prev) => prev.filter((id) => id !== clicked.id));
+        return;
+      }
+      if (compareIds.length === 0) {
+        setCompareIds([clicked.id]);
+        return;
+      }
+      // Auto-open Compare immediately on the 2nd photo tap (zero extra 3rd tap needed!)
+      const idxA = project.photos.findIndex((p) => p.id === compareIds[0]);
+      const idxB = project.photos.findIndex((p) => p.id === clicked.id);
+      if (idxA >= 0 && idxB >= 0) {
+        setComparePair([idxA, idxB]);
+        setIsCompareSelecting(false);
+        setCompareIds([]);
+      }
       return;
     }
 
@@ -867,25 +874,32 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
                 );
               })}
               <span style={{ fontSize: '12.5px', fontWeight: 600, color: '#FFFFFF', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {compareIds.length < 2 ? `Pilih ${2 - compareIds.length} foto lagi` : 'Siap dibandingkan'}
+                {compareIds.length === 0 ? 'Ketuk 2 foto untuk dibandingin' : 'Ketuk 1 foto lagi (langsung buka)'}
               </span>
             </div>
 
             <button
               type="button"
-              disabled={compareIds.length !== 2}
-              onClick={handleOpenCompareSelected}
-              className="pill-btn pill-btn-blue"
+              onClick={() => {
+                if (compareIds.length === 2) {
+                  handleOpenCompareSelected();
+                } else {
+                  setIsCompareSelecting(false);
+                  setCompareIds([]);
+                }
+              }}
+              className="pill-btn"
               style={{
-                height: '44px',
-                padding: '0 16px',
-                fontSize: '13.5px',
+                height: '40px',
+                padding: '0 14px',
+                fontSize: '13px',
                 fontWeight: 700,
-                opacity: compareIds.length === 2 ? 1 : 0.45,
-                cursor: compareIds.length === 2 ? 'pointer' : 'not-allowed',
+                backgroundColor: 'rgba(255, 255, 255, 0.14)',
+                color: '#FFFFFF',
+                border: '1px solid rgba(255, 255, 255, 0.2)',
               }}
             >
-              <Columns2 size={15} /> Bandingkan ({compareIds.length}/2)
+              <X size={14} /> Batal
             </button>
           </div>
         ) : (

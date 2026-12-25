@@ -17,11 +17,13 @@ import {
   Download,
   BookOpen,
   Pencil,
+  Compass,
 } from 'lucide-react';
 import { StatusBadge } from '../StatusBadge';
 import { FgRawModal } from './FgRawModal';
 import { FgGuideModal } from './FgGuideModal';
 import { FgEditProjectModal } from './FgEditProjectModal';
+import { FgOnboardingTour, type TourStep } from './FgOnboardingTour';
 import { formatAsTxtList, formatAsLightroomFilter, downloadBlobFile } from '../../services/exportList';
 import { findDuplicatePhotoNames, resolveSelectedPhotos } from '../../services/photoIdentity';
 import { buildCanonicalDriveFolderUrl } from '../../services/drive';
@@ -42,6 +44,49 @@ interface FgProjectDetailProps {
   onDeleteProject: (id: string) => void;
 }
 
+const PROJECT_TOUR_STEPS: TourStep[] = [
+  {
+    id: 'project-share-wa',
+    targetSelector: '[data-tour="project-share-wa"]',
+    badge: 'LANGKAH 1/4 · KIRIM KE KLIEN',
+    title: 'Bagikan Link Galeri via WhatsApp',
+    description:
+      'Klik "Salin Chat WA Santai" atau "Buka WA" untuk langsung mengirim link galeri ke HP klien lengkap dengan template pesan studio Anda.',
+    proTip:
+      'Template pesan undangan WA bisa Anda ubah kapan saja di menu Pengaturan Studio agar langsung sesuai gaya bahasa studio Anda.',
+  },
+  {
+    id: 'project-preview-wm',
+    targetSelector: '[data-tour="project-preview-btn"]',
+    badge: 'LANGKAH 2/4 · CEK TAMPILAN KLIEN',
+    title: 'Cek Preview Galeri & Kontrol Watermark',
+    description:
+      'Gunakan "Preview Galeri Klien" untuk melihat persis tampilan yang dibuka pengantin/klien di HP. Anda juga bisa nyalakan atau matikan Watermark kapan saja lewat tombol Watermark.',
+    proTip:
+      'Nyalakan Watermark selama klien masih memilih foto agar tidak discreenshot mentah, lalu matikan setelah selesai jika ingin membuka tombol Unduh HD.',
+  },
+  {
+    id: 'project-raw',
+    targetSelector: '[data-tour="project-raw-btn"]',
+    badge: 'LANGKAH 3/4 · AMBIL FILE RAW OTOMATIS',
+    title: 'Salin File RAW Pilihan Klien di Laptop',
+    description:
+      'Begitu klien selesai memilih foto di HP, daftar foto otomatis muncul di bawah. Klik "Ambil RAW dari Laptop" untuk langsung menyalin file RAW dari SD Card/SSD ke subfolder baru siap edit.',
+    proTip:
+      'Sedang edit langsung di Lightroom Classic? Klik "Filter Lightroom (1 Baris)" lalu tempel di Library Filter → Text → Filename.',
+  },
+  {
+    id: 'project-edit-lock',
+    targetSelector: '[data-tour="project-edit-btn"]',
+    badge: 'LANGKAH 4/4 · REVISI & PENGATURAN',
+    title: 'Edit Pengaturan & Kunci / Buka Revisi',
+    description:
+      'Klik "Edit Project" untuk mengubah kuota, PIN, masa aktif, atau scan ulang foto baru dari Google Drive. Tombol "Kunci Pilihan" mengunci/membuka revisi pilihan klien secara real-time.',
+    proTip:
+      'Jika klien sudah kirim pilihan tapi minta ganti 2 foto lagi, cukup klik "Buka Kunci (Beri Revisi)" tanpa perlu membuat link baru.',
+  },
+];
+
 export const FgProjectDetail: React.FC<FgProjectDetailProps> = ({
   project,
   studio,
@@ -55,6 +100,7 @@ export const FgProjectDetail: React.FC<FgProjectDetailProps> = ({
   const [isRawModalOpen, setIsRawModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isGuideOpen, setIsGuideOpen] = useState(false);
+  const [isProjectTourOpen, setIsProjectTourOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedNames, setCopiedNames] = useState(false);
   const [copiedLrFilter, setCopiedLrFilter] = useState(false);
@@ -65,6 +111,28 @@ export const FgProjectDetail: React.FC<FgProjectDetailProps> = ({
   const onSyncRef = useRef(onSyncProjectFromServer);
   projectRef.current = project;
   onSyncRef.current = onSyncProjectFromServer;
+
+  const projectTourStorageKey = `tandain_project_tour_seen_${project.ownerId || 'local'}`;
+
+  useEffect(() => {
+    try {
+      if (!localStorage.getItem(projectTourStorageKey)) {
+        const timer = setTimeout(() => setIsProjectTourOpen(true), 420);
+        return () => clearTimeout(timer);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [projectTourStorageKey]);
+
+  const markProjectTourSeen = () => {
+    setIsProjectTourOpen(false);
+    try {
+      localStorage.setItem(projectTourStorageKey, '1');
+    } catch {
+      // ignore
+    }
+  };
 
   const showActionToast = (msg: string) => {
     setActionToast(msg);
@@ -214,12 +282,29 @@ export const FgProjectDetail: React.FC<FgProjectDetailProps> = ({
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           <button
+            data-tour="project-edit-btn"
             onClick={() => setIsEditModalOpen(true)}
             className="pill-btn pill-btn-secondary"
             style={{ height: '38px', fontSize: '13px', gap: '6px' }}
             title="Edit nama klien, kuota, PIN, masa aktif, atau scan ulang Drive"
           >
             <Pencil size={15} /> Edit Project
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsProjectTourOpen(true)}
+            className="pill-btn pill-btn-ghost"
+            style={{
+              height: '38px',
+              fontSize: '13px',
+              gap: '5px',
+              border: '1px solid var(--border)',
+              color: 'var(--text-secondary)',
+              fontWeight: 600,
+            }}
+            title="Ulangi tur singkat 4 langkah halaman project"
+          >
+            <Compass size={15} /> Tur
           </button>
           <button
             onClick={() => setIsGuideOpen(true)}
@@ -238,6 +323,7 @@ export const FgProjectDetail: React.FC<FgProjectDetailProps> = ({
             <BookOpen size={15} /> Panduan
           </button>
           <button
+            data-tour="project-preview-btn"
             onClick={() => onOpenClientView(project.slug)}
             className="pill-btn pill-btn-primary"
             style={{ height: '38px', fontSize: '13px', gap: '6px' }}
@@ -340,16 +426,8 @@ export const FgProjectDetail: React.FC<FgProjectDetailProps> = ({
             </p>
           </div>
 
-          {/* Quick Copy Link & Direct Preview Button */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <button
-              onClick={() => onOpenClientView(project.slug)}
-              className="pill-btn pill-btn-secondary"
-              style={{ height: '40px', fontSize: '13px', gap: '6px' }}
-              title="Buka galeri versi klien"
-            >
-              <Eye size={15} /> Preview Klien
-            </button>
+          {/* Quick Share Actions (clean — zero duplicate Preview button) */}
+          <div data-tour="project-share-wa" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             <button
               onClick={handleCopyClientLink}
               className={`pill-btn ${copiedLink ? 'pill-btn-heart' : 'pill-btn-secondary'}`}
@@ -395,6 +473,7 @@ export const FgProjectDetail: React.FC<FgProjectDetailProps> = ({
         >
           {/* Main Action: Ambil RAW dari Laptop */}
           <button
+            data-tour="project-raw-btn"
             onClick={() => setIsRawModalOpen(true)}
             className="pill-btn pill-btn-blue"
             style={{ height: '40px', fontSize: '13px' }}
@@ -423,7 +502,7 @@ export const FgProjectDetail: React.FC<FgProjectDetailProps> = ({
             {copiedLrFilter ? 'Filter Lightroom Tersalin!' : 'Filter Lightroom (1 Baris)'}
           </button>
 
-          {/* Export TXT (Export CSV removed per user request) */}
+          {/* Export TXT */}
           <button
             onClick={handleExportTxt}
             className="pill-btn pill-btn-secondary"
@@ -454,21 +533,6 @@ export const FgProjectDetail: React.FC<FgProjectDetailProps> = ({
           >
             {project.locked ? <Unlock size={15} /> : <Lock size={15} />}
             {project.locked ? 'Buka Kunci (Beri Revisi)' : 'Kunci Pilihan'}
-          </button>
-
-          {/* Watermark Toggle */}
-          <button
-            onClick={handleToggleWatermark}
-            className={`pill-btn ${project.hasWatermark ? 'pill-btn-blue' : 'pill-btn-ghost'} ${watermarkAnimating ? 'animate-watermark-flip' : ''}`}
-            style={{
-              height: '40px',
-              fontSize: '13px',
-              gap: '6px',
-            }}
-            title="Klik untuk menyalakan atau mematikan watermark pada preview foto klien secara realtime"
-          >
-            {project.hasWatermark ? <ShieldCheck size={15} /> : <ShieldAlert size={15} />}
-            {project.hasWatermark ? 'Watermark: Aktif' : 'Watermark: Nonaktif'}
           </button>
         </div>
       </div>
@@ -636,6 +700,15 @@ export const FgProjectDetail: React.FC<FgProjectDetailProps> = ({
         isOpen={isGuideOpen}
         onClose={() => setIsGuideOpen(false)}
         onOpenRawTool={onOpenRawTool}
+      />
+
+      {/* Contextual 4-Step First-Project Tour */}
+      <FgOnboardingTour
+        isOpen={isProjectTourOpen}
+        onComplete={markProjectTourSeen}
+        onSkip={markProjectTourSeen}
+        steps={PROJECT_TOUR_STEPS}
+        ariaLabel="Tur Singkat Halaman Detail Project"
       />
     </div>
   );

@@ -444,94 +444,113 @@ export const ClientSwipeMode: React.FC<ClientSwipeModeProps> = ({
         touchAction: 'none',
       }}
     >
-      {/* Top Header */}
+      {/* Top Header — Clean 1-Line Mobile-First (Zero Wrap) */}
       <div
         className="safe-top"
         style={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          padding: 'max(14px, env(safe-area-inset-top)) 16px 8px',
+          gap: '8px',
+          padding: 'max(10px, env(safe-area-inset-top)) 12px 8px',
           zIndex: 10,
+          flexShrink: 0,
         }}
       >
         <button
+          type="button"
           onClick={onClose}
-          className="pill-btn pill-btn-secondary"
-          style={{ height: '38px', padding: '0 14px', fontSize: '13px', gap: '6px' }}
+          style={{
+            height: '36px',
+            padding: '0 12px',
+            borderRadius: '9999px',
+            backgroundColor: 'rgba(255, 255, 255, 0.14)',
+            border: '1px solid rgba(255, 255, 255, 0.16)',
+            color: '#FFFFFF',
+            fontSize: '12.5px',
+            fontWeight: 700,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '5px',
+            whiteSpace: 'nowrap',
+            flexShrink: 0,
+          }}
         >
-          <ArrowLeft size={16} /> Galeri Grid
+          <ArrowLeft size={15} /> Grid
         </button>
 
-        <div style={{ textAlign: 'center' }}>
-          <p
-            style={{
-              fontSize: '11px',
-              fontWeight: 700,
-              color: 'rgba(255, 255, 255, 0.6)',
-              textTransform: 'uppercase',
-              letterSpacing: '0.8px',
-            }}
-          >
-            Mode Swipe Seleksi
-          </p>
-          <p style={{ fontSize: '15px', fontWeight: 800, color: '#FFFFFF' }}>
-            {selectedFileNames.length}/{quota} Foto Dipilih
-          </p>
+        <div
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+            padding: '5px 12px',
+            borderRadius: '9999px',
+            backgroundColor: 'rgba(255, 255, 255, 0.08)',
+            border: '1px solid rgba(255, 255, 255, 0.1)',
+            whiteSpace: 'nowrap',
+            minWidth: 0,
+          }}
+        >
+          <Heart size={13} fill="#FF2D55" color="#FF2D55" style={{ flexShrink: 0 }} />
+          <span style={{ fontSize: '13.5px', fontWeight: 800, color: '#FFFFFF' }}>
+            {selectedFileNames.length}/{quota}
+          </span>
+          <span style={{ fontSize: '11.5px', fontWeight: 600, color: 'rgba(255, 255, 255, 0.48)' }}>
+            · {Math.min(currentIndex + 1, photos.length)}/{photos.length}
+          </span>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          {onOpenCompare && photos.length >= 2 && currentPhoto && (
-            <button
-              type="button"
-              onClick={() => {
-                const partnerIdx = currentIndex > 0 ? currentIndex - 1 : 1;
-                onOpenCompare(partnerIdx, currentIndex);
-              }}
-              style={{
-                height: '38px',
-                padding: '0 11px',
-                borderRadius: '9999px',
-                backgroundColor: 'rgba(10, 132, 255, 0.24)',
-                border: '1px solid rgba(100, 210, 255, 0.35)',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '5px',
-                color: '#FFFFFF',
-                fontSize: '12px',
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-              title="Bandingkan dengan foto sebelahnya"
-              aria-label="Bandingkan 2 foto"
-            >
-              <Columns2 size={14} />
-              <span>Banding</span>
-            </button>
-          )}
-          <span style={{ fontSize: '12px', fontWeight: 700, color: 'rgba(255, 255, 255, 0.5)' }}>
-            {Math.min(currentIndex + 1, photos.length)} / {photos.length}
-          </span>
+        {onOpenCompare && photos.length >= 2 && currentPhoto ? (
           <button
-            onClick={onClose}
+            type="button"
+            onClick={() => {
+              const partnerIdx = currentIndex + 1 < photos.length ? currentIndex + 1 : Math.max(0, currentIndex - 1);
+              onOpenCompare(currentIndex, partnerIdx);
+            }}
             style={{
-              width: '40px',
-              height: '40px',
-              borderRadius: '50%',
-              backgroundColor: 'rgba(255, 255, 255, 0.12)',
-              border: '1px solid rgba(255, 255, 255, 0.15)',
-              display: 'flex',
+              height: '36px',
+              padding: '0 11px',
+              borderRadius: '9999px',
+              backgroundColor: 'rgba(10, 132, 255, 0.24)',
+              border: '1px solid rgba(100, 210, 255, 0.35)',
+              display: 'inline-flex',
               alignItems: 'center',
-              justifyContent: 'center',
+              gap: '5px',
               color: '#FFFFFF',
+              fontSize: '12.5px',
+              fontWeight: 700,
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
               cursor: 'pointer',
             }}
-            title="Tutup Mode Swipe"
-            aria-label="Tutup"
+            title="Bandingkan dengan foto sebelahnya"
+            aria-label="Bandingkan 2 foto"
           >
-            <X size={18} />
+            <Columns2 size={14} />
+            <span>Banding</span>
           </button>
-        </div>
+        ) : (
+          <button
+            type="button"
+            onClick={onClose}
+            style={{
+              width: '36px',
+              height: '36px',
+              borderRadius: '50%',
+              backgroundColor: 'rgba(255, 255, 255, 0.12)',
+              color: '#FFFFFF',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+            aria-label="Tutup Mode Swipe"
+          >
+            <X size={17} />
+          </button>
+        )}
       </div>
 
       {/* Quota Toast Notification */}
@@ -595,21 +614,7 @@ export const ClientSwipeMode: React.FC<ClientSwipeModeProps> = ({
         </div>
       )}
 
-      {/* Guidance micro-text */}
-      <p
-        style={{
-          textAlign: 'center',
-          fontSize: '12px',
-          color: 'rgba(255, 255, 255, 0.55)',
-          marginBottom: '4px',
-          zIndex: 5,
-        }}
-      >
-        👉 Geser kanan = <b style={{ color: '#34C759' }}>PILIH ❤️</b> &nbsp;•&nbsp; Geser kiri ={' '}
-        <b style={{ color: '#FF3B30' }}>LEWATI ✕</b>
-      </p>
-
-      {/* Card Deck Area (Bumble / Tinder Stack) */}
+      {/* Card Deck Area (Clean Full-Focus Photo Canvas) */}
       <div
         style={{
           flex: 1,
@@ -617,7 +622,7 @@ export const ClientSwipeMode: React.FC<ClientSwipeModeProps> = ({
           alignItems: 'center',
           justifyContent: 'center',
           position: 'relative',
-          padding: '4px 16px 12px',
+          padding: '2px 12px 6px',
           overflow: 'hidden',
         }}
       >
@@ -685,9 +690,9 @@ export const ClientSwipeMode: React.FC<ClientSwipeModeProps> = ({
           <div
             style={{
               width: '100%',
-              maxWidth: '420px',
-              height: 'calc(100dvh - 235px)',
-              maxHeight: '560px',
+              maxWidth: '430px',
+              height: 'calc(100dvh - 178px)',
+              maxHeight: '620px',
               position: 'absolute',
               borderRadius: '24px',
               overflow: 'hidden',
@@ -739,9 +744,9 @@ export const ClientSwipeMode: React.FC<ClientSwipeModeProps> = ({
             className={`card-ios no-save-preview ${hasWatermark ? 'watermark-protected' : ''}`}
             style={{
               width: '100%',
-              maxWidth: '420px',
-              height: 'calc(100dvh - 235px)',
-              maxHeight: '560px',
+              maxWidth: '430px',
+              height: 'calc(100dvh - 178px)',
+              maxHeight: '620px',
               position: 'relative',
               borderRadius: '24px',
               overflow: 'hidden',
@@ -772,102 +777,109 @@ export const ClientSwipeMode: React.FC<ClientSwipeModeProps> = ({
                 : 'transform 0.28s cubic-bezier(0.175, 0.885, 0.32, 1.25)',
             }}
           >
-            {/* Floating Glass Zoom Controls */}
+            {/* Minimal Floating Zoom Chip (compact at 100%, expands only when zoomed) */}
             <div
               style={{
                 position: 'absolute',
-                top: '16px',
-                left: '16px',
+                top: '12px',
+                right: '12px',
                 zIndex: 25,
                 display: 'flex',
                 alignItems: 'center',
-                gap: '3px',
-                padding: '3px 6px',
+                gap: '2px',
+                padding: zoomScale > 1.05 ? '3px 6px' : '0',
                 borderRadius: '9999px',
-                backgroundColor: 'rgba(0, 0, 0, 0.72)',
+                backgroundColor: 'rgba(0, 0, 0, 0.62)',
                 backdropFilter: 'blur(12px)',
                 WebkitBackdropFilter: 'blur(12px)',
-                border: '1px solid rgba(255, 255, 255, 0.22)',
-                boxShadow: '0 4px 16px rgba(0, 0, 0, 0.45)',
+                border: '1px solid rgba(255, 255, 255, 0.2)',
                 userSelect: 'none',
               }}
               onPointerDown={(e) => e.stopPropagation()}
             >
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleZoomOut();
-                }}
-                disabled={zoomScale <= 1}
-                style={{
-                  width: '36px',
-                  height: '36px',
-                  borderRadius: '50%',
-                  border: 'none',
-                  backgroundColor: 'transparent',
-                  color: zoomScale <= 1 ? 'rgba(255, 255, 255, 0.35)' : '#FFFFFF',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: zoomScale <= 1 ? 'default' : 'pointer',
-                  transition: 'all 0.15s ease',
-                }}
-                title="Perkecil Zoom (-)"
-                aria-label="Perkecil Zoom"
-              >
-                <ZoomOut size={16} />
-              </button>
-
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleToggleZoom();
-                }}
-                style={{
-                  padding: '4px 8px',
-                  borderRadius: '9999px',
-                  border: 'none',
-                  backgroundColor: zoomScale > 1 ? 'rgba(0, 122, 255, 0.45)' : 'rgba(255, 255, 255, 0.14)',
-                  color: zoomScale > 1 ? '#64D2FF' : 'rgba(255, 255, 255, 0.9)',
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  minWidth: '44px',
-                  textAlign: 'center',
-                  transition: 'all 0.15s ease',
-                }}
-                title={zoomScale > 1 ? 'Klik untuk reset zoom (100%)' : 'Perbesar 2x'}
-              >
-                {Math.round(zoomScale * 100)}%
-              </button>
-
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleZoomIn();
-                }}
-                disabled={zoomScale >= 3.5}
-                style={{
-                  width: '36px',
-                  height: '36px',
-                  borderRadius: '50%',
-                  border: 'none',
-                  backgroundColor: 'transparent',
-                  color: zoomScale >= 3.5 ? 'rgba(255, 255, 255, 0.35)' : '#FFFFFF',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: zoomScale >= 3.5 ? 'default' : 'pointer',
-                  transition: 'all 0.15s ease',
-                }}
-                title="Perbesar Zoom (+)"
-                aria-label="Perbesar Zoom"
-              >
-                <ZoomIn size={16} />
-              </button>
+              {zoomScale > 1.05 ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleZoomOut();
+                    }}
+                    style={{
+                      width: '32px',
+                      height: '32px',
+                      borderRadius: '50%',
+                      color: '#FFFFFF',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                    aria-label="Perkecil Zoom"
+                  >
+                    <ZoomOut size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleResetZoom();
+                    }}
+                    style={{
+                      padding: '3px 7px',
+                      borderRadius: '9999px',
+                      backgroundColor: 'rgba(10, 132, 255, 0.45)',
+                      color: '#64D2FF',
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      minWidth: '42px',
+                    }}
+                    title="Reset zoom ke 100%"
+                  >
+                    {Math.round(zoomScale * 100)}%
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleZoomIn();
+                    }}
+                    disabled={zoomScale >= 3.5}
+                    style={{
+                      width: '32px',
+                      height: '32px',
+                      borderRadius: '50%',
+                      color: zoomScale >= 3.5 ? 'rgba(255, 255, 255, 0.35)' : '#FFFFFF',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                    aria-label="Perbesar Zoom"
+                  >
+                    <ZoomIn size={15} />
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleToggleZoom();
+                  }}
+                  style={{
+                    width: '36px',
+                    height: '36px',
+                    borderRadius: '50%',
+                    color: '#FFFFFF',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                  title="Perbesar 2× (atau ketuk 2× foto)"
+                  aria-label="Perbesar foto"
+                >
+                  <ZoomIn size={16} />
+                </button>
+              )}
             </div>
 
             {/* Micro-hint when zoomed */}
@@ -933,70 +945,45 @@ export const ClientSwipeMode: React.FC<ClientSwipeModeProps> = ({
               <PhotoWatermark studioName={studioName} fileName={currentPhoto.name} size="md" />
             )}
 
-            {/* Gradient Overlay for Photo Details & Direct Download Button */}
+            {/* Clean Bottom Photo Info Overlay (Single download action stays in thumb dock below) */}
             <div
               style={{
                 position: 'absolute',
                 bottom: 0,
                 left: 0,
                 right: 0,
-                padding: '24px 18px 16px',
-                background: 'linear-gradient(to top, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.4) 65%, transparent 100%)',
+                padding: '28px 16px 14px',
+                background: 'linear-gradient(to top, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.32) 60%, transparent 100%)',
                 color: '#FFFFFF',
                 display: 'flex',
-                alignItems: 'center',
+                alignItems: 'flex-end',
                 justifyContent: 'space-between',
-                gap: '12px',
+                gap: '10px',
                 zIndex: 4,
+                pointerEvents: 'none',
               }}
             >
               <div style={{ minWidth: 0, flex: 1 }}>
-                <p style={{ fontSize: '16px', fontWeight: 700, textShadow: '0 1px 4px rgba(0,0,0,0.6)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <p style={{ fontSize: '15px', fontWeight: 700, textShadow: '0 1px 4px rgba(0,0,0,0.6)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {currentPhoto.name}
                 </p>
-                <p style={{ fontSize: '12px', opacity: 0.85, marginTop: '2px' }}>
-                  {isSelected ? '❤️ Sudah masuk daftar pilihanmu' : 'Geser kanan ❤️ untuk memilih'}
+                <p style={{ fontSize: '11.5px', opacity: 0.78, marginTop: '2px' }}>
+                  {isSelected ? '❤️ Terpilih · Geser kiri untuk batal' : 'Geser kanan pilih · kiri lewati'}
                 </p>
               </div>
-
-              {/* Direct Card Download HD Button — disembunyikan saat Watermark aktif */}
-              {!hasWatermark && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleDownload(currentPhoto);
-                  }}
-                  disabled={downloadingId === currentPhoto.id}
+              {isSelected && (
+                <span
                   style={{
-                    flexShrink: 0,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '7px 13px',
+                    padding: '4px 10px',
                     borderRadius: '9999px',
-                    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-                    backdropFilter: 'blur(12px)',
-                    WebkitBackdropFilter: 'blur(12px)',
-                    border: '1px solid rgba(255, 255, 255, 0.35)',
-                    color: '#FFFFFF',
-                    fontSize: '12.5px',
-                    fontWeight: 600,
-                    cursor: downloadingId === currentPhoto.id ? 'wait' : 'pointer',
-                    boxShadow: '0 2px 8px rgba(0,0,0,0.35)',
-                    transition: 'all 0.18s ease',
-                    pointerEvents: 'auto',
+                    backgroundColor: 'rgba(255, 45, 85, 0.9)',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    flexShrink: 0,
                   }}
-                  title="Unduh foto resolusi HD asli dari Google Drive"
-                  aria-label={`Unduh ${currentPhoto.name} HD`}
                 >
-                  {downloadingId === currentPhoto.id ? (
-                    <Loader2 size={14} className="animate-spin" />
-                  ) : (
-                    <Download size={14} />
-                  )}
-                  <span>{downloadingId === currentPhoto.id ? 'Mengunduh...' : 'Unduh HD'}</span>
-                </button>
+                  Terpilih
+                </span>
               )}
             </div>
 

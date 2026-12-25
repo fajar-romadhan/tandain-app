@@ -104,6 +104,8 @@ interface FgOnboardingTourProps {
   onSkip: () => void;
   onOpenSettings?: () => void;
   onOpenNewProject?: () => void;
+  steps?: TourStep[];
+  ariaLabel?: string;
 }
 
 export const FgOnboardingTour: React.FC<FgOnboardingTourProps> = ({
@@ -112,7 +114,10 @@ export const FgOnboardingTour: React.FC<FgOnboardingTourProps> = ({
   onSkip,
   onOpenSettings,
   onOpenNewProject,
+  steps,
+  ariaLabel = 'Tur Interaktif Dashboard Tandain',
 }) => {
+  const activeSteps = steps && steps.length > 0 ? steps : TOUR_STEPS;
   const [stepIndex, setStepIndex] = useState(0);
   const [direction, setDirection] = useState<'next' | 'prev'>('next');
   const [rect, setRect] = useState<SpotlightRect | null>(null);
@@ -121,17 +126,17 @@ export const FgOnboardingTour: React.FC<FgOnboardingTourProps> = ({
     h: typeof window !== 'undefined' ? window.innerHeight : 768,
   }));
 
-  const currentStep = TOUR_STEPS[stepIndex] || TOUR_STEPS[0];
+  const currentStep = activeSteps[stepIndex] || activeSteps[0];
   const isFirst = stepIndex === 0;
-  const isLast = stepIndex === TOUR_STEPS.length - 1;
+  const isLast = stepIndex === activeSteps.length - 1;
   const isMobile = viewport.w < 640;
 
   const goToStep = useCallback((nextIdx: number) => {
     setStepIndex((curr) => {
       setDirection(nextIdx >= curr ? 'next' : 'prev');
-      return Math.max(0, Math.min(TOUR_STEPS.length - 1, nextIdx));
+      return Math.max(0, Math.min(activeSteps.length - 1, nextIdx));
     });
-  }, []);
+  }, [activeSteps.length]);
 
   useEffect(() => {
     if (isOpen) {
@@ -186,7 +191,7 @@ export const FgOnboardingTour: React.FC<FgOnboardingTourProps> = ({
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onSkip();
-      if (e.key === 'ArrowRight' && stepIndex < TOUR_STEPS.length - 1) {
+      if (e.key === 'ArrowRight' && stepIndex < activeSteps.length - 1) {
         goToStep(stepIndex + 1);
       }
       if (e.key === 'ArrowLeft' && stepIndex > 0) {
@@ -202,11 +207,11 @@ export const FgOnboardingTour: React.FC<FgOnboardingTourProps> = ({
       window.removeEventListener('scroll', measureTarget, true);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [isOpen, stepIndex, currentStep.targetSelector, measureTarget, onSkip, goToStep]);
+  }, [isOpen, stepIndex, activeSteps.length, currentStep.targetSelector, measureTarget, onSkip, goToStep]);
 
   if (!isOpen) return null;
 
-  const progressPct = Math.round(((stepIndex + 1) / TOUR_STEPS.length) * 100);
+  const progressPct = Math.round(((stepIndex + 1) / activeSteps.length) * 100);
 
   const getPopoverStyle = (): React.CSSProperties => {
     if (isMobile) {
@@ -263,7 +268,7 @@ export const FgOnboardingTour: React.FC<FgOnboardingTourProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Tur Interaktif Dashboard Tandain"
+      aria-label={ariaLabel}
       style={{
         position: 'fixed',
         inset: 0,
@@ -380,7 +385,7 @@ export const FgOnboardingTour: React.FC<FgOnboardingTourProps> = ({
             />
           </div>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-            {TOUR_STEPS.map((s, idx) => (
+            {activeSteps.map((s, idx) => (
               <button
                 key={s.id}
                 type="button"
