@@ -680,7 +680,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   Auto-Ambil File RAW di Laptop
                 </h3>
                 <p style={{ fontSize: '14.5px', color: '#6E6E73', lineHeight: 1.6 }}>
-                  Buka dashboard di laptop. Tandain otomatis membaca folder master di harddisk kamu secara lokal, mencocokkan nama file foto pilihan klien, lalu mengemas file RAW yang cocok menjadi arsip .ZIP siap edit (atau salin daftar nama file / .TXT).
+                  Buka dashboard di laptop. Tandain otomatis membaca folder master di harddisk kamu secara lokal, mencocokkan foto pilihan klien, lalu menyalin langsung file RAW ke folder baru siap edit (lengkap dengan Filter Lightroom 1 baris, opsi .ZIP, dan daftar .TXT).
                 </p>
               </div>
 
