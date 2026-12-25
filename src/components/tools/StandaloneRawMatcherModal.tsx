@@ -299,7 +299,7 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
   };
 
   const handleCopyLaptopLink = () => {
-    const url = typeof window !== 'undefined' ? `${window.location.origin}/?tool=raw` : 'https://tandain-app.vercel.app/?tool=raw';
+    const url = typeof window !== 'undefined' ? `${window.location.origin}/?tool=raw` : 'https://tandain-id.pages.dev/?tool=raw';
     navigator.clipboard.writeText(url);
     setCopiedLaptopLink(true);
     setTimeout(() => setCopiedLaptopLink(false), 2500);
