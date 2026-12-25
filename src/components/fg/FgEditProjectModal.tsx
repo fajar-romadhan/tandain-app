@@ -6,7 +6,6 @@ import {
   RefreshCw,
   CheckCircle2,
   AlertCircle,
-  Clock,
   Calendar,
   MessageCircle,
   ShieldCheck,
@@ -49,8 +48,6 @@ export const FgEditProjectModal: React.FC<FgEditProjectModalProps> = ({
   const [quota, setQuota] = useState('50');
   const [status, setStatus] = useState<ProjectStatus>('belum_dibuka');
   const [hasWatermark, setHasWatermark] = useState(false);
-  const [retentionDays, setRetentionDays] = useState('30');
-  const [extendExpiry, setExtendExpiry] = useState(false);
 
   // PIN action: 'keep' (undefined -> DB keeps pin_hash), 'set' (6-16 chars), 'clear' ('' -> DB clears pin_hash)
   const [pinAction, setPinAction] = useState<'keep' | 'set' | 'clear'>('keep');
@@ -73,12 +70,6 @@ export const FgEditProjectModal: React.FC<FgEditProjectModalProps> = ({
     setQuota(String(project.quota || 50));
     setStatus(project.status);
     setHasWatermark(Boolean(project.hasWatermark));
-    const currentDaysLeft = Math.max(
-      1,
-      Math.min(40, Math.ceil((new Date(project.expiresAt).getTime() - Date.now()) / 86400000) || 30),
-    );
-    setRetentionDays(String(currentDaysLeft));
-    setExtendExpiry(false);
     setPinAction('keep');
     setNewPinValue('');
     setDriveUrl(project.driveFolderUrl || '');
@@ -137,12 +128,6 @@ export const FgEditProjectModal: React.FC<FgEditProjectModalProps> = ({
       return;
     }
 
-    const daysNum = parseInt(retentionDays, 10);
-    if (extendExpiry && (isNaN(daysNum) || daysNum < 1 || daysNum > 40)) {
-      setErrorMsg('Masa simpan harus antara 1 sampai 40 hari.');
-      return;
-    }
-
     let pinPayload: string | undefined = undefined;
     let nextHasPin = Boolean(project.hasPin);
     if (pinAction === 'set') {
@@ -186,9 +171,7 @@ export const FgEditProjectModal: React.FC<FgEditProjectModalProps> = ({
       hasWatermark,
       driveFolderUrl: canonicalDriveUrl,
       driveFolderId: folderId,
-      expiresAt: extendExpiry
-        ? new Date(Date.now() + 86400000 * daysNum).toISOString()
-        : project.expiresAt,
+      expiresAt: project.expiresAt,
       photos: nextPhotos,
       selectedFileNames: prunedSelections,
       pin: pinPayload,
@@ -350,7 +333,7 @@ export const FgEditProjectModal: React.FC<FgEditProjectModalProps> = ({
           <ModernDatePicker value={sessionDate} onChange={setSessionDate} />
         </div>
 
-        {/* Extend Expiry & Watermark */}
+        {/* Watermark */}
         <div
           style={{
             padding: '12px 14px',
@@ -371,39 +354,6 @@ export const FgEditProjectModal: React.FC<FgEditProjectModalProps> = ({
             />
             <ShieldCheck size={15} color="var(--accent)" /> Aktifkan Watermark Nama Studio pada Preview
           </label>
-
-          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}>
-            <input
-              type="checkbox"
-              checked={extendExpiry}
-              onChange={(e) => setExtendExpiry(e.target.checked)}
-              style={{ width: '18px', height: '18px' }}
-            />
-            <Clock size={15} color="var(--accent)" /> Atur Ulang Masa Aktif Galeri (maks. 40 hari dari hari ini)
-          </label>
-
-          {extendExpiry && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', paddingLeft: '26px' }}>
-              <input
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                value={retentionDays}
-                onChange={(e) => setRetentionDays(e.target.value.replace(/[^0-9]/g, ''))}
-                style={{
-                  width: '90px',
-                  height: '38px',
-                  padding: '0 12px',
-                  borderRadius: '10px',
-                  border: '1px solid var(--border)',
-                  backgroundColor: 'var(--surface)',
-                  fontSize: '16px',
-                  fontWeight: 700,
-                }}
-              />
-              <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>hari ke depan (1–40)</span>
-            </div>
-          )}
         </div>
 
         {/* PIN Management (compatible with 003: null/undefined keeps hash, '' clears, 6-16 sets new) */}
