@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Mail } from 'lucide-react';
 import { LandingPage } from './components/LandingPage';
 import { FgDashboard } from './components/fg/FgDashboard';
 import { FgProjectDetail } from './components/fg/FgProjectDetail';
@@ -777,6 +778,54 @@ export function App() {
           }
         }}
       />
+
+      {/* Global Developer Feedback & Support Footer */}
+      <footer
+        style={{
+          borderTop: '1px solid rgba(0, 0, 0, 0.08)',
+          backgroundColor: '#FBFBFD',
+          padding: '18px 20px',
+          paddingBottom:
+            currentView === 'client'
+              ? 'calc(96px + env(safe-area-inset-bottom))'
+              : 'calc(20px + env(safe-area-inset-bottom))',
+          fontSize: '12.5px',
+          color: '#6E6E73',
+          textAlign: 'center',
+        }}
+      >
+        <div
+          style={{
+            maxWidth: '1080px',
+            margin: '0 auto',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexWrap: 'wrap',
+            gap: '6px 10px',
+            lineHeight: 1.5,
+          }}
+        >
+          <span>Ada kendala, saran, atau pengaduan? Hubungi developer via email:</span>
+          <a
+            href="mailto:fararomadhan@gmail.com?subject=Saran%20%2F%20Pengaduan%20Tandain"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              color: '#0071E3',
+              fontWeight: 600,
+              textDecoration: 'none',
+              padding: '4px 10px',
+              borderRadius: '999px',
+              backgroundColor: 'rgba(0, 113, 227, 0.08)',
+            }}
+          >
+            <Mail size={13} />
+            fararomadhan@gmail.com
+          </a>
+        </div>
+      </footer>
 
       {syncError && (
         <div

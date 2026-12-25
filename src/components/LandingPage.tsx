@@ -1731,10 +1731,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* ─── MINIMALIST APPLE FOOTER ──────────────────────────────────────── */}
-      <footer
+      <div
         style={{
           borderTop: '1px solid rgba(0, 0, 0, 0.08)',
-          padding: '36px 20px',
+          padding: '28px 20px',
           textAlign: 'center',
           fontSize: '13px',
           color: '#86868B',
@@ -1744,13 +1744,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         <div style={{ maxWidth: '1080px', margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <span style={{ fontWeight: 800, color: '#1D1D1F' }}>Tandain</span>
-            <span>— Modern Photo Selection & RAW Matcher untuk Fotografer.</span>
+            <span>— Pilih Foto Klien &amp; Sortir RAW Praktis untuk Fotografer.</span>
           </div>
           <div>
-            100% Client-Side Privacy • Google Drive Integrated
+            Foto tetap di Google Drive Anda • Tanpa Install Aplikasi
           </div>
         </div>
-      </footer>
+      </div>
 
     </div>
   );
