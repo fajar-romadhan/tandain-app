@@ -27,6 +27,8 @@ import { findDuplicatePhotoNames, resolveSelectedPhotos } from '../../services/p
 import { buildCanonicalDriveFolderUrl } from '../../services/drive';
 import { downloadPhotoHd } from '../../services/photoDownload';
 import { fetchOwnerProjectById, type CloudWriteResult } from '../../services/supabase';
+import { copyTextSafely } from '../../utils/clipboard';
+import { renderWaInviteMessage } from '../../utils/waTemplate';
 import type { Project, StudioProfile } from '../../types';
 
 interface FgProjectDetailProps {
@@ -42,7 +44,7 @@ interface FgProjectDetailProps {
 
 export const FgProjectDetail: React.FC<FgProjectDetailProps> = ({
   project,
-  studio: _studio,
+  studio,
   onBack,
   onUpdateProject,
   onSyncProjectFromServer,
@@ -126,31 +128,46 @@ export const FgProjectDetail: React.FC<FgProjectDetailProps> = ({
   const clientUrl = `${origin}/?p=${project.slug}`;
 
   const getCasualWaText = () => {
-    return `Haii kak ${project.clientName}! 🎉\nFoto-foto kamu udah siap nih~\n\nSilahkan Tandain foto favoritnya di sini yaa:\n${clientUrl}\n\nTinggal buka linknya, geser & tap ❤️ di foto yang kamu suka, terus kirim balik ke kita. Gampang banget langsung dari HP tanpa perlu download app! ✨\n\nKuota pilihan: *${project.quota} foto* yaa!`;
+    return renderWaInviteMessage({
+      template: project.waTemplate || studio.waTemplate,
+      clientName: project.clientName,
+      galleryLink: clientUrl,
+      quota: project.quota,
+      expiresAt: project.expiresAt,
+      studioName: project.studioName || studio.studioName,
+    });
   };
 
-  const handleCopyClientLink = () => {
-    navigator.clipboard.writeText(clientUrl);
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2500);
+  const handleCopyClientLink = async () => {
+    const ok = await copyTextSafely(clientUrl);
+    if (ok) {
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2500);
+    }
   };
 
-  const handleCopyWaText = () => {
-    navigator.clipboard.writeText(getCasualWaText());
-    setCopiedWaText(true);
-    setTimeout(() => setCopiedWaText(false), 2500);
+  const handleCopyWaText = async () => {
+    const ok = await copyTextSafely(getCasualWaText());
+    if (ok) {
+      setCopiedWaText(true);
+      setTimeout(() => setCopiedWaText(false), 2500);
+    }
   };
 
-  const handleCopyRawFilenames = () => {
-    navigator.clipboard.writeText(project.selectedFileNames.join('\n'));
-    setCopiedNames(true);
-    setTimeout(() => setCopiedNames(false), 2500);
+  const handleCopyRawFilenames = async () => {
+    const ok = await copyTextSafely(project.selectedFileNames.join('\n'));
+    if (ok) {
+      setCopiedNames(true);
+      setTimeout(() => setCopiedNames(false), 2500);
+    }
   };
 
-  const handleCopyLightroomFilter = () => {
-    navigator.clipboard.writeText(formatAsLightroomFilter(project.selectedFileNames));
-    setCopiedLrFilter(true);
-    setTimeout(() => setCopiedLrFilter(false), 2500);
+  const handleCopyLightroomFilter = async () => {
+    const ok = await copyTextSafely(formatAsLightroomFilter(project.selectedFileNames));
+    if (ok) {
+      setCopiedLrFilter(true);
+      setTimeout(() => setCopiedLrFilter(false), 2500);
+    }
   };
 
   const handleExportTxt = () => {

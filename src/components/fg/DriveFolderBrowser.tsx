@@ -25,6 +25,49 @@ interface BreadcrumbItem {
   name: string;
 }
 
+/** Folder teknis yang biasa ditaruh fotografer di dalam folder klien (bukan nama klien!) */
+const TECHNICAL_LEAF_PATTERN =
+  /^(jpg|jpeg|raw|cr2|cr3|nef|arw|dng|raf|original|ori|originals|preview|previews|seleksi|pilih|pilihan|mentah|mentahan|edit|edited|hasil|foto|photos|photo|export|web|lowres|hires|cetak|print|all|semua|fix|final)(\s+\d+)?$/i;
+
+/**
+ * Menebak Nama Klien & Nama Kategori secara cerdas dari jejak breadcrumb bertingkat.
+ * Contoh nyata di lapangan:
+ * - `FILE FAJRI / WISUDA / Rani_Aditya / JPG` -> client: "Rani Aditya", category: "WISUDA"
+ * - `FILE FAJRI / WISUDA / Rani_Aditya`       -> client: "Rani Aditya", category: "WISUDA"
+ * - `FILE FAJRI / Rani_Aditya`                -> client: "Rani Aditya", category: undefined
+ */
+function inferClientAndCategory(crumbs: BreadcrumbItem[]): {
+  suggestedClientName: string;
+  suggestedCategoryName?: string;
+} {
+  if (crumbs.length === 0) return { suggestedClientName: '' };
+  if (crumbs.length === 1) return { suggestedClientName: crumbs[0].name };
+
+  // Abaikan crumb[0] (Folder Induk Studio, mis. FILE FAJRI)
+  const inner = crumbs.slice(1);
+  if (inner.length === 1) {
+    return { suggestedClientName: inner[0].name };
+  }
+
+  const last = inner[inner.length - 1];
+  const parent = inner[inner.length - 2];
+
+  // Jika folder paling dalam hanyalah folder teknis (JPG / ORIGINAL / PREVIEW),
+  // naik 1 tingkat agar nama klien tidak jadi "Jpg"!
+  if (TECHNICAL_LEAF_PATTERN.test(last.name.trim())) {
+    const grandParent = inner.length >= 3 ? inner[inner.length - 3] : undefined;
+    return {
+      suggestedClientName: parent.name,
+      suggestedCategoryName: grandParent?.name,
+    };
+  }
+
+  return {
+    suggestedClientName: last.name,
+    suggestedCategoryName: parent.name,
+  };
+}
+
 interface DriveFolderBrowserProps {
   rootDrive: StudioRootDrive | null;
   onSaveRootDrive: (root: StudioRootDrive | null) => void;
@@ -32,6 +75,8 @@ interface DriveFolderBrowserProps {
     folderId: string;
     folderUrl: string;
     folderName: string;
+    suggestedCategoryName?: string;
+    folderPathLabel: string;
     info: SmartDriveFolderInfo;
   }) => void;
 }
@@ -133,10 +178,13 @@ export const DriveFolderBrowser: React.FC<DriveFolderBrowserProps> = ({
 
   const handleUseActiveFolder = () => {
     if (!activeCrumb || !currentInfo || currentInfo.photos.length === 0) return;
+    const { suggestedClientName, suggestedCategoryName } = inferClientAndCategory(breadcrumbs);
     onSelectFolderForProject({
       folderId: activeCrumb.id,
       folderUrl: buildCanonicalDriveFolderUrl(activeCrumb.id),
-      folderName: activeCrumb.name || currentInfo.folderTitle,
+      folderName: suggestedClientName || activeCrumb.name || currentInfo.folderTitle,
+      suggestedCategoryName,
+      folderPathLabel: breadcrumbs.map((b) => b.name).join(' › '),
       info: currentInfo,
     });
   };
@@ -500,6 +548,24 @@ export const DriveFolderBrowser: React.FC<DriveFolderBrowserProps> = ({
                 >
                   ✓ Pakai Folder &quot;{activeCrumb?.name}&quot; ({currentInfo.photos.length} foto)
                 </button>
+              </div>
+            )}
+
+            {/* Helper banner saat folder hanya berisi subfolder bertingkat (mis. Induk -> WISUDA -> Klien) */}
+            {currentInfo.photos.length === 0 && filteredSubfolders.length > 0 && (
+              <div
+                style={{
+                  padding: '9px 11px',
+                  borderRadius: '10px',
+                  backgroundColor: '#F0F7FF',
+                  border: '1px solid #BFDBFE',
+                  color: '#1E40AF',
+                  fontSize: '12px',
+                  lineHeight: 1.45,
+                  marginBottom: '8px',
+                }}
+              >
+                📂 Ditemukan <b>{filteredSubfolders.length} subfolder</b> di dalam <b>{activeCrumb?.name}</b>. Bebas klik masuk sedalam apa pun (mis. <i>Wisuda › Nama Klien › JPG</i>) sampai foto muncul.
               </div>
             )}
 

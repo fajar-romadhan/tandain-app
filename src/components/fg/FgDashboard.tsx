@@ -34,6 +34,7 @@ import { FgStudioSettings } from './FgStudioSettings';
 import { FgGuideModal } from './FgGuideModal';
 import { FgOnboardingTour } from './FgOnboardingTour';
 import { copyTextSafely } from '../../utils/clipboard';
+import { renderWaInviteMessage } from '../../utils/waTemplate';
 import {
   loadWorkspaceState,
   saveWorkspaceState,
@@ -1159,7 +1160,14 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
 
                         <a
                           href={`https://wa.me/?text=${encodeURIComponent(
-                            `Haii kak ${project.clientName}! 🎉\nFoto-foto kamu udah siap nih~\n\nSilahkan Tandain foto favoritnya di sini yaa:\n${typeof window !== 'undefined' ? window.location.origin : ''}/?p=${project.slug}\n\nTinggal buka linknya, geser & tap ❤️ di foto yang kamu suka, terus kirim balik ke kita. Gampang banget langsung dari HP tanpa perlu download app! ✨\n\nKuota pilihan: *${project.quota} foto* yaa!`
+                            renderWaInviteMessage({
+                              template: project.waTemplate || studio.waTemplate,
+                              clientName: project.clientName,
+                              galleryLink: `${typeof window !== 'undefined' ? window.location.origin : ''}/?p=${project.slug}`,
+                              quota: project.quota,
+                              expiresAt: project.expiresAt,
+                              studioName: project.studioName || studio.studioName,
+                            })
                           )}`}
                           target="_blank"
                           rel="noopener noreferrer"
@@ -1273,6 +1281,14 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
         workspaceFolders={workspace.folders}
         defaultWorkspaceFolderId={activeCustomFolder ? activeCustomFolder.id : null}
         initialSourceTab={newProjectInitialTab}
+        onQuickCreateWorkspaceFolder={(name) => {
+          const next = createWorkspaceFolder(workspace, name, '📁', '#0071E3');
+          const newest = next.folders[next.folders.length - 1];
+          setWorkspace(next);
+          saveWorkspaceState(user?.id, next);
+          showToast(`Folder kategori "${name}" dibuat!`);
+          return newest?.id || '';
+        }}
       />
 
       {/* Create / Rename Folder Modal (Finder Workspace) */}

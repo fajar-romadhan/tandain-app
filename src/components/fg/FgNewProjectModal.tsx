@@ -19,6 +19,7 @@ import { Modal } from '../Modal';
 import { ModernDatePicker } from '../common/ModernDatePicker';
 import { DriveFolderBrowser } from './DriveFolderBrowser';
 import { copyTextSafely } from '../../utils/clipboard';
+import { renderWaInviteMessage } from '../../utils/waTemplate';
 import {
   extractDriveFolderId,
   getPhotosForDriveFolder,
@@ -61,6 +62,7 @@ interface FgNewProjectModalProps {
   workspaceFolders?: WorkspaceFolder[];
   defaultWorkspaceFolderId?: string | null;
   initialSourceTab?: 'explorer' | 'link';
+  onQuickCreateWorkspaceFolder?: (name: string) => string;
 }
 
 export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
@@ -73,11 +75,14 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
   workspaceFolders = [],
   defaultWorkspaceFolderId = null,
   initialSourceTab,
+  onQuickCreateWorkspaceFolder,
 }) => {
   const [sourceTab, setSourceTab] = useState<'explorer' | 'link'>(() =>
     initialSourceTab || (rootDrive ? 'explorer' : 'link')
   );
   const [assignedFolderId, setAssignedFolderId] = useState<string>(defaultWorkspaceFolderId || '');
+  const [suggestedNewCategory, setSuggestedNewCategory] = useState<string | null>(null);
+  const [selectedFolderPathLabel, setSelectedFolderPathLabel] = useState<string>('');
   const [driveUrl, setDriveUrl] = useState('');
   const [clientName, setClientName] = useState('');
   const [studioName, setStudioName] = useState(studio?.studioName || '');
@@ -305,8 +310,15 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
 
   const getCasualWaText = () => {
     if (!createdProject) return '';
-    const pinLine = createdProject.pin ? `\nKode PIN galeri: *${createdProject.pin}*` : '';
-    return `Haii kak ${createdProject.clientName}! 🎉\nFoto-foto kamu udah siap nih~\n\nSilahkan Tandain foto favoritnya di sini yaa:\n${clientUrl}${pinLine}\n\nTinggal buka linknya, geser & tap ❤️ di foto yang kamu suka, terus kirim balik ke kita. Gampang banget langsung dari HP tanpa perlu download app! ✨\n\nKuota pilihan: *${createdProject.quota} foto* yaa!`;
+    return renderWaInviteMessage({
+      template: studio?.waTemplate,
+      clientName: createdProject.clientName,
+      galleryLink: clientUrl,
+      quota: createdProject.quota,
+      expiresAt: createdProject.expiresAt,
+      studioName: createdProject.studioName || studio?.studioName,
+      pin: createdProject.pin,
+    });
   };
 
   const handleCopyLink = async () => {
@@ -558,17 +570,43 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
             <DriveFolderBrowser
               rootDrive={rootDrive}
               onSaveRootDrive={onSaveRootDrive}
-              onSelectFolderForProject={({ folderUrl, folderName, info }) => {
+              onSelectFolderForProject={({
+                folderUrl,
+                folderName,
+                suggestedCategoryName,
+                folderPathLabel,
+                info,
+              }) => {
                 setDriveUrl(folderUrl);
                 setDetectedInfo(info);
                 setSelectedSubfolderId('');
+                setSelectedFolderPathLabel(folderPathLabel || '');
                 setErrorMsg('');
-                if (!clientName.trim() && folderName) {
+                if (folderName) {
                   const cleaned = folderName
                     .replace(/^[0-9]+[.\-_\s]+/g, '')
+                    .replace(/[_-]+/g, ' ')
                     .replace(/\b\w/g, (c) => c.toUpperCase());
                   setClientName(cleaned.trim());
                 }
+
+                // Cocokkan otomatis subfolder kategori Drive (mis. WISUDA / LAMARAN / WEDDING) ke Folder Workspace
+                if (suggestedCategoryName && suggestedCategoryName.trim()) {
+                  const normCat = suggestedCategoryName.trim().toLowerCase();
+                  const matchedFolder = workspaceFolders.find((f) => {
+                    const fn = f.name.toLowerCase();
+                    return fn === normCat || fn.includes(normCat) || normCat.includes(fn);
+                  });
+                  if (matchedFolder) {
+                    setAssignedFolderId(matchedFolder.id);
+                    setSuggestedNewCategory(null);
+                  } else {
+                    setSuggestedNewCategory(suggestedCategoryName.trim());
+                  }
+                } else {
+                  setSuggestedNewCategory(null);
+                }
+
                 setSourceTab('link');
               }}
             />
@@ -743,6 +781,11 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
               <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>
                 Simpan ke Folder Kategori (Opsional)
               </label>
+              {selectedFolderPathLabel && (
+                <p style={{ fontSize: '11.5px', color: '#0071E3', fontWeight: 600, marginBottom: '6px' }}>
+                  📍 Jalur Drive: {selectedFolderPathLabel}
+                </p>
+              )}
               <select
                 value={assignedFolderId}
                 onChange={(e) => setAssignedFolderId(e.target.value)}
@@ -765,6 +808,43 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
                   </option>
                 ))}
               </select>
+
+              {suggestedNewCategory && onQuickCreateWorkspaceFolder && (
+                <div
+                  style={{
+                    marginTop: '8px',
+                    padding: '8px 10px',
+                    borderRadius: '10px',
+                    backgroundColor: '#F0F7FF',
+                    border: '1px solid #BFDBFE',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '8px',
+                    flexWrap: 'wrap',
+                    fontSize: '12px',
+                    color: '#1E40AF',
+                  }}
+                >
+                  <span>
+                    Terdeteksi kategori baru di Drive: <b>{suggestedNewCategory}</b>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const newId = onQuickCreateWorkspaceFolder(suggestedNewCategory);
+                      if (newId) {
+                        setAssignedFolderId(newId);
+                        setSuggestedNewCategory(null);
+                      }
+                    }}
+                    className="pill-btn pill-btn-blue"
+                    style={{ height: '30px', padding: '0 10px', fontSize: '11.5px', fontWeight: 700 }}
+                  >
+                    + Buat &amp; Pilih Folder Ini
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

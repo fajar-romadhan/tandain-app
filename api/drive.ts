@@ -395,24 +395,46 @@ export async function smartResolveDriveFolder(
     };
   }
 
-  // If root has subfolders, pick the most appropriate one
+  // If root has subfolders, pick the most appropriate one (supports 2 levels deep e.g. Klien/Preview/JPG)
   if (root.subfolders.length > 0) {
-    const sorted = [...root.subfolders].sort((a, b) => {
-      const score = (name: string) => {
-        const n = name.toLowerCase();
-        if (n.includes('original')) return 10;
-        if (n.includes('preview')) return 9;
-        if (n.includes('jpg') || n.includes('jpeg')) return 8;
-        if (n.includes('seleksi') || n.includes('pilih')) return 7;
-        if (n.includes('mentahan')) return 6;
-        if (n.includes('edit')) return 4;
-        return 1;
-      };
-      return score(b.name) - score(a.name);
-    });
+    const score = (name: string) => {
+      const n = name.toLowerCase();
+      if (n.includes('original')) return 10;
+      if (n.includes('preview')) return 9;
+      if (n.includes('jpg') || n.includes('jpeg')) return 8;
+      if (n.includes('seleksi') || n.includes('pilih')) return 7;
+      if (n.includes('mentahan')) return 6;
+      if (n.includes('edit')) return 4;
+      return 1;
+    };
 
+    const sorted = [...root.subfolders].sort((a, b) => score(b.name) - score(a.name));
     const chosen = sorted[0];
     const subResult = await scrapeFolder(chosen.id, apiKey);
+
+    if (subResult.photos.length > 0) {
+      return {
+        folderTitle: root.folderTitle,
+        activeFolder: chosen.name,
+        subfolders: root.subfolders,
+        photos: subResult.photos,
+      };
+    }
+
+    // Level 2 fallback: jika subfolder pertama berisi subfolder teknis lagi (mis. Wisuda -> Rani -> JPG)
+    if (subResult.subfolders.length > 0) {
+      const sortedL2 = [...subResult.subfolders].sort((a, b) => score(b.name) - score(a.name));
+      const chosenL2 = sortedL2[0];
+      const l2Result = await scrapeFolder(chosenL2.id, apiKey);
+      if (l2Result.photos.length > 0) {
+        return {
+          folderTitle: root.folderTitle,
+          activeFolder: `${chosen.name} › ${chosenL2.name}`,
+          subfolders: root.subfolders,
+          photos: l2Result.photos,
+        };
+      }
+    }
 
     return {
       folderTitle: root.folderTitle,
