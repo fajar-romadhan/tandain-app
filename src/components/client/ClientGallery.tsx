@@ -10,10 +10,13 @@ import {
   ShieldCheck,
   Download,
   Loader2,
+  Columns2,
+  X,
 } from 'lucide-react';
 import { ClientLightbox } from './ClientLightbox';
 import { ClientSwipeMode } from './ClientSwipeMode';
 import { ClientReviewModal } from './ClientReviewModal';
+import { ClientCompareModal } from './ClientCompareModal';
 import { StatusBadge } from '../StatusBadge';
 import type { Project, StudioProfile, Photo } from '../../types';
 import type { CloudWriteResult } from '../../services/supabase';
@@ -52,6 +55,9 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
   const [isSwipeMode, setIsSwipeMode] = useState(false);
   const [swipeInitialIndex, setSwipeInitialIndex] = useState<number>(0);
   const [isReviewOpen, setIsReviewOpen] = useState(false);
+  const [isCompareSelecting, setIsCompareSelecting] = useState(false);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [comparePair, setComparePair] = useState<[number, number] | null>(null);
   const [burstPhotoId, setBurstPhotoId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadToast, setDownloadToast] = useState<string | null>(null);
@@ -139,16 +145,38 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
     return cols;
   }, [displayedPhotos, gridColumns]);
 
-  // Tapping any photo instantly opens Swipe Mode starting from that photo!
+  // Tapping any photo opens Swipe Mode (or selects slot A/B when Compare picker is active)
   const handlePhotoClick = (index: number) => {
     const clicked = displayedPhotos[index];
-    if (clicked) {
-      const realIndex = project.photos.findIndex((p) => p.name === clicked.name);
-      setSwipeInitialIndex(realIndex >= 0 ? realIndex : 0);
-    } else {
-      setSwipeInitialIndex(0);
+    if (!clicked) return;
+
+    if (isCompareSelecting) {
+      setCompareIds((prev) => {
+        if (prev.includes(clicked.id)) {
+          return prev.filter((id) => id !== clicked.id);
+        }
+        if (prev.length >= 2) {
+          return [prev[0], clicked.id];
+        }
+        return [...prev, clicked.id];
+      });
+      return;
     }
+
+    const realIndex = project.photos.findIndex((p) => p.id === clicked.id || p.name === clicked.name);
+    setSwipeInitialIndex(realIndex >= 0 ? realIndex : 0);
     setIsSwipeMode(true);
+  };
+
+  const handleOpenCompareSelected = () => {
+    if (compareIds.length !== 2) return;
+    const idxA = project.photos.findIndex((p) => p.id === compareIds[0]);
+    const idxB = project.photos.findIndex((p) => p.id === compareIds[1]);
+    if (idxA >= 0 && idxB >= 0) {
+      setComparePair([idxA, idxB]);
+      setIsCompareSelecting(false);
+      setCompareIds([]);
+    }
   };
 
   const handleTogglePhoto = (filename: string) => {
@@ -158,9 +186,10 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
     const isSelected = project.selectedFileNames.includes(filename);
 
     if (!isSelected) {
-      // Check quota
+      // Check quota (non-blocking toast — safe for WhatsApp WebView)
       if (project.selectedFileNames.length >= project.quota) {
-        alert(`Jatah ${project.quota} foto kamu sudah penuh ya! Hapus salah satu foto dulu atau hubungi fotografer untuk tambah kuota.`);
+        setDownloadToast(`Kuota ${project.quota} foto sudah penuh! Batalkan salah satu foto dulu ya.`);
+        setTimeout(() => setDownloadToast(null), 3200);
         return;
       }
       // Trigger heart animation & haptic
@@ -178,7 +207,7 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
   const progressPercent = Math.min(100, (project.selectedFileNames.length / project.quota) * 100);
 
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: 'var(--bg)', paddingBottom: 'calc(120px + env(safe-area-inset-bottom))' }}>
+    <div style={{ minHeight: '100dvh', backgroundColor: 'var(--bg)', paddingBottom: '16px' }}>
       {/* Read-Only / Other Device Warning Banner */}
       {!isCurrentDeviceSelector && !project.locked && (
         <div
@@ -212,11 +241,10 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
 
       {/* Top Header */}
       <header
-        className="safe-top"
         style={{
           backgroundColor: 'var(--surface)',
           borderBottom: '1px solid var(--border-light)',
-          padding: '16px 20px',
+          padding: 'max(14px, env(safe-area-inset-top)) 16px 12px',
           position: 'sticky',
           top: 0,
           zIndex: 100,
@@ -265,14 +293,41 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
           </div>
 
           {/* Quick Actions */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             {onBackToDashboard && (
               <button
                 onClick={onBackToDashboard}
                 className="pill-btn pill-btn-secondary"
-                style={{ height: '38px', fontSize: '13px' }}
+                style={{ height: '40px', fontSize: '13px' }}
               >
                 Dashboard FG
+              </button>
+            )}
+
+            {project.photos.length >= 2 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsCompareSelecting((prev) => {
+                    const next = !prev;
+                    if (!next) setCompareIds([]);
+                    return next;
+                  });
+                }}
+                className="pill-btn"
+                style={{
+                  height: '40px',
+                  fontSize: '13px',
+                  padding: '0 14px',
+                  gap: '6px',
+                  backgroundColor: isCompareSelecting ? '#0A84FF' : 'var(--surface-secondary)',
+                  color: isCompareSelecting ? '#FFFFFF' : 'var(--text)',
+                  border: `1px solid ${isCompareSelecting ? '#0A84FF' : 'var(--border)'}`,
+                  fontWeight: 600,
+                }}
+                title="Pilih 2 foto untuk dibandingkan berdampingan"
+              >
+                <Columns2 size={15} /> {isCompareSelecting ? 'Batal Bandingkan' : 'Bandingkan'}
               </button>
             )}
 
@@ -280,8 +335,9 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
               onClick={() => setIsSwipeMode(true)}
               className="pill-btn"
               style={{
-                height: '38px',
+                height: '40px',
                 fontSize: '13px',
+                padding: '0 14px',
                 gap: '6px',
                 backgroundColor: studioAccent !== '#1D1D1F' ? `${studioAccent}12` : 'var(--surface-secondary)',
                 color: studioAccent !== '#1D1D1F' ? studioAccent : 'var(--text)',
@@ -289,7 +345,7 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
                 fontWeight: 600,
               }}
             >
-              <Layers size={16} /> Mode Swipe
+              <Layers size={15} /> Mode Swipe
             </button>
           </div>
         </div>
@@ -407,7 +463,48 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
       </header>
 
       {/* Main Photo Gallery Grid */}
-      <main style={{ maxWidth: '1200px', margin: '0 auto', padding: '16px 16px calc(110px + env(safe-area-inset-bottom))' }}>
+      <main style={{ maxWidth: '1200px', margin: '0 auto', padding: '14px 12px 24px' }}>
+        {isCompareSelecting && (
+          <div
+            style={{
+              marginBottom: '12px',
+              padding: '10px 14px',
+              borderRadius: '14px',
+              backgroundColor: '#EFF6FF',
+              border: '1px solid #BFDBFE',
+              color: '#1E40AF',
+              fontSize: '13px',
+              fontWeight: 600,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '8px',
+            }}
+          >
+            <span>👆 Ketuk 2 foto yang ingin kamu bandingkan berdampingan ({compareIds.length}/2)</span>
+            <button
+              type="button"
+              onClick={() => {
+                setIsCompareSelecting(false);
+                setCompareIds([]);
+              }}
+              style={{
+                width: '32px',
+                height: '32px',
+                borderRadius: '50%',
+                backgroundColor: 'rgba(30, 64, 175, 0.1)',
+                color: '#1E40AF',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+              aria-label="Keluar mode bandingkan"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        )}
         {displayedPhotos.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '60px 20px' }}>
             <p style={{ fontSize: '18px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '8px' }}>
@@ -438,7 +535,10 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
               >
                 {colPhotos.map(({ photo, globalIndex }) => {
                   const isSelected = project.selectedFileNames.includes(photo.name);
+                  const compareSlotIndex = compareIds.indexOf(photo.id);
+                  const compareLabel = compareSlotIndex === 0 ? 'A' : compareSlotIndex === 1 ? 'B' : null;
                   const isBurst = burstPhotoId === photo.name;
+                  const isCompactGrid = gridColumns >= 3;
                   const thumbUrl =
                     photo.thumbnailUrl ||
                     (photo.url?.includes('lh3.googleusercontent.com')
@@ -448,19 +548,24 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
                   return (
                     <div
                       key={photo.id}
-                      className="no-save-preview"
+                      className={`no-save-preview ${project.hasWatermark ? 'watermark-protected' : ''}`}
+                      onContextMenu={(e) => {
+                        if (project.hasWatermark) e.preventDefault();
+                      }}
                       onClick={() => handlePhotoClick(globalIndex)}
                       style={{
                         position: 'relative',
-                        borderRadius: '16px',
+                        borderRadius: isCompactGrid ? '12px' : '16px',
                         overflow: 'hidden',
                         backgroundColor: '#EAEAEA',
                         cursor: 'pointer',
-                        boxShadow: isSelected
+                        boxShadow: compareLabel
+                          ? `0 0 0 3px ${compareLabel === 'A' ? '#0A84FF' : '#AF52DE'}, 0 8px 24px rgba(10,132,255,0.28)`
+                          : isSelected
                           ? '0 0 0 3px var(--heart), 0 8px 24px var(--heart-glow)'
                           : '0 2px 10px rgba(0, 0, 0, 0.05)',
                         transition: 'all 0.18s var(--ease-spring)',
-                        transform: isSelected ? 'scale(0.985)' : 'scale(1)',
+                        transform: isSelected || compareLabel ? 'scale(0.985)' : 'scale(1)',
                         contain: 'content',
                       }}
                     >
@@ -481,44 +586,75 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
                           height: 'auto',
                           display: 'block',
                           objectFit: 'cover',
-                          pointerEvents: 'auto',
+                          pointerEvents: project.hasWatermark ? 'none' : 'auto',
                         }}
                       />
 
-                      {/* Pro Photographer Watermark (Top-Center, Clean & Minimalist) */}
+                      {/* Watermark Nama Studio + Nama/Nomor File Otomatis */}
                       {project.hasWatermark && (
-                        <PhotoWatermark studioName={activeStudioName} size="sm" />
+                        <PhotoWatermark
+                          studioName={activeStudioName}
+                          fileName={photo.name}
+                          size="sm"
+                          compact={isCompactGrid}
+                        />
                       )}
 
-                      {/* Filename Badge */}
+                      {/* Compare Slot Badge (A / B) */}
+                      {compareLabel && (
+                        <div
+                          style={{
+                            position: 'absolute',
+                            top: '8px',
+                            right: '8px',
+                            width: '30px',
+                            height: '30px',
+                            borderRadius: '50%',
+                            backgroundColor: compareLabel === 'A' ? '#0A84FF' : '#AF52DE',
+                            color: '#FFFFFF',
+                            fontSize: '14px',
+                            fontWeight: 800,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            boxShadow: '0 4px 12px rgba(0,0,0,0.35)',
+                            border: '2px solid #FFFFFF',
+                            zIndex: 8,
+                          }}
+                        >
+                          {compareLabel}
+                        </div>
+                      )}
+
+                      {/* Filename Badge — diletakkan rapi di kiri bawah saat watermark aktif (ruang kosong) */}
                       <div
                         style={{
                           position: 'absolute',
-                          top: project.hasWatermark ? undefined : '10px',
-                          bottom: project.hasWatermark ? '58px' : undefined,
-                          left: '10px',
-                          padding: '3px 8px',
+                          top: project.hasWatermark ? undefined : '8px',
+                          bottom: project.hasWatermark ? '10px' : undefined,
+                          left: '8px',
+                          padding: isCompactGrid ? '2px 6px' : '3px 8px',
                           borderRadius: '6px',
-                          backgroundColor: 'rgba(0, 0, 0, 0.55)',
+                          backgroundColor: 'rgba(0, 0, 0, 0.58)',
                           backdropFilter: 'blur(8px)',
                           WebkitBackdropFilter: 'blur(8px)',
                           color: '#FFFFFF',
-                          fontSize: '11px',
+                          fontSize: isCompactGrid ? '10px' : '11px',
                           fontWeight: 600,
-                          letterSpacing: '0.3px',
-                          maxWidth: 'calc(100% - 20px)',
+                          letterSpacing: '0.2px',
+                          maxWidth: project.hasWatermark ? 'calc(100% - 62px)' : 'calc(100% - 16px)',
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
                           whiteSpace: 'nowrap',
                           pointerEvents: 'none',
-                          zIndex: 4,
+                          zIndex: 6,
                         }}
                       >
                         {photo.name}
                       </div>
 
-                      {/* Download HD Button Bottom-Left — disembunyikan saat Watermark aktif agar foto bersih tidak bocor */}
-                      {!project.hasWatermark && (
+                      {/* Download HD Button Bottom-Left — disembunyikan saat Watermark aktif ATAU mode 3-kolom sempit */}
+                      {!project.hasWatermark && !isCompactGrid && !isCompareSelecting && (
                         <button
                           type="button"
                           onClick={(e) => {
@@ -543,7 +679,7 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
                             backdropFilter: 'blur(10px)',
                             WebkitBackdropFilter: 'blur(10px)',
                             cursor: downloadingId === photo.id ? 'wait' : 'pointer',
-                            zIndex: 4,
+                            zIndex: 6,
                             transition: 'all 0.18s ease',
                           }}
                           aria-label={`Unduh ${photo.name} resolusi HD`}
@@ -557,51 +693,80 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
                         </button>
                       )}
 
-                      {/* Corner Heart Button (Touch target 44x44px for instant like without opening swipe) */}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleTogglePhoto(photo.name);
-                        }}
-                        style={{
-                          position: 'absolute',
-                          bottom: '10px',
-                          right: '10px',
-                          width: '44px',
-                          height: '44px',
-                          borderRadius: '50%',
-                          backgroundColor: isSelected ? 'var(--heart)' : 'rgba(255, 255, 255, 0.94)',
-                          color: isSelected ? '#FFFFFF' : 'var(--text-secondary)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          boxShadow: isSelected ? '0 4px 18px rgba(255,45,85,0.45)' : '0 4px 14px rgba(0,0,0,0.18)',
-                          backdropFilter: 'blur(8px)',
-                          transition: 'all 0.22s var(--ease-spring)',
-                          transform: isSelected ? 'scale(1.05)' : 'scale(1)',
-                          zIndex: 4,
-                        }}
-                        aria-label={isSelected ? 'Batal pilih' : 'Pilih foto'}
-                      >
-                        {isBurst && (
+                      {/* Corner Heart Button (Touch target 44x44px — disembunyikan saat mode pilih Compare) */}
+                      {!isCompareSelecting && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleTogglePhoto(photo.name);
+                          }}
+                          style={{
+                            position: 'absolute',
+                            bottom: isCompactGrid ? '6px' : '10px',
+                            right: isCompactGrid ? '6px' : '10px',
+                            width: '44px',
+                            height: '44px',
+                            borderRadius: '50%',
+                            backgroundColor: isCompactGrid
+                              ? 'transparent'
+                              : isSelected
+                              ? 'var(--heart)'
+                              : 'rgba(255, 255, 255, 0.94)',
+                            color: isSelected ? '#FFFFFF' : 'var(--text-secondary)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            boxShadow: isCompactGrid
+                              ? 'none'
+                              : isSelected
+                              ? '0 4px 18px rgba(255,45,85,0.45)'
+                              : '0 4px 14px rgba(0,0,0,0.18)',
+                            backdropFilter: isCompactGrid ? 'none' : 'blur(8px)',
+                            transition: 'all 0.22s var(--ease-spring)',
+                            transform: isSelected ? 'scale(1.05)' : 'scale(1)',
+                            zIndex: 6,
+                          }}
+                          aria-label={isSelected ? 'Batal pilih' : 'Pilih foto'}
+                        >
+                          {isBurst && (
+                            <span
+                              className="animate-heart-ripple"
+                              style={{
+                                position: 'absolute',
+                                inset: 0,
+                                borderRadius: '50%',
+                                pointerEvents: 'none',
+                              }}
+                            />
+                          )}
                           <span
-                            className="animate-heart-ripple"
-                            style={{
-                              position: 'absolute',
-                              inset: 0,
-                              borderRadius: '50%',
-                              pointerEvents: 'none',
-                            }}
-                          />
-                        )}
-                        <Heart
-                          size={20}
-                          fill={isSelected ? '#FFFFFF' : 'none'}
-                          color={isSelected ? '#FFFFFF' : 'var(--text)'}
-                          className={isSelected ? 'animate-heart-pop' : ''}
-                        />
-                      </button>
+                            style={
+                              isCompactGrid
+                                ? {
+                                    width: '34px',
+                                    height: '34px',
+                                    borderRadius: '50%',
+                                    backgroundColor: isSelected ? 'var(--heart)' : 'rgba(255, 255, 255, 0.94)',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    boxShadow: isSelected
+                                      ? '0 3px 12px rgba(255,45,85,0.45)'
+                                      : '0 2px 10px rgba(0,0,0,0.2)',
+                                  }
+                                : { display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }
+                            }
+                          >
+                            <Heart
+                              size={isCompactGrid ? 17 : 20}
+                              fill={isSelected ? '#FFFFFF' : 'none'}
+                              color={isSelected ? '#FFFFFF' : 'var(--text)'}
+                              className={isSelected ? 'animate-heart-pop' : ''}
+                            />
+                          </span>
+                        </button>
+                      )}
 
                       {/* Big Heart Burst Animation on toggle */}
                       {isBurst && (
@@ -634,36 +799,113 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
         )}
       </main>
 
-      {/* Floating Bottom Bar (Sticky Selection Counter & CTA) */}
+      {/* Floating Bottom Bar (Sticky Selection Counter OR Compare Picker Bar) */}
       <div
-        className="safe-bottom"
         style={{
           position: 'fixed',
-          bottom: 'max(16px, calc(env(safe-area-inset-bottom) + 8px))',
+          bottom: 'max(14px, calc(env(safe-area-inset-bottom) + 8px))',
           left: '50%',
           transform: 'translateX(-50%)',
-          width: 'calc(100% - 32px)',
+          width: 'calc(100% - 24px)',
           maxWidth: '540px',
           zIndex: 150,
           animation: 'slideUpFade 0.3s var(--ease-smooth)',
         }}
       >
+        {isCompareSelecting ? (
+          <div
+            style={{
+              backgroundColor: 'rgba(18, 20, 26, 0.95)',
+              backdropFilter: 'blur(16px)',
+              WebkitBackdropFilter: 'blur(16px)',
+              borderRadius: '9999px',
+              padding: '8px 10px 8px 14px',
+              boxShadow: 'var(--shadow-float)',
+              border: '1px solid rgba(255, 255, 255, 0.16)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '10px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1 }}>
+              {[0, 1].map((slotIdx) => {
+                const chosenPhoto = compareIds[slotIdx]
+                  ? project.photos.find((p) => p.id === compareIds[slotIdx])
+                  : null;
+                const badgeColor = slotIdx === 0 ? '#0A84FF' : '#AF52DE';
+                return (
+                  <div
+                    key={slotIdx}
+                    style={{
+                      position: 'relative',
+                      width: '38px',
+                      height: '38px',
+                      borderRadius: '10px',
+                      overflow: 'hidden',
+                      border: `2px solid ${chosenPhoto ? badgeColor : 'rgba(255,255,255,0.25)'}`,
+                      backgroundColor: 'rgba(255,255,255,0.08)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                      color: 'rgba(255,255,255,0.6)',
+                      fontSize: '12px',
+                      fontWeight: 800,
+                    }}
+                  >
+                    {chosenPhoto ? (
+                      <img
+                        src={chosenPhoto.thumbnailUrl || chosenPhoto.url}
+                        alt={chosenPhoto.name}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', pointerEvents: 'none' }}
+                      />
+                    ) : (
+                      slotIdx === 0 ? 'A' : 'B'
+                    )}
+                  </div>
+                );
+              })}
+              <span style={{ fontSize: '12.5px', fontWeight: 600, color: '#FFFFFF', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {compareIds.length < 2 ? `Pilih ${2 - compareIds.length} foto lagi` : 'Siap dibandingkan'}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              disabled={compareIds.length !== 2}
+              onClick={handleOpenCompareSelected}
+              className="pill-btn pill-btn-blue"
+              style={{
+                height: '44px',
+                padding: '0 16px',
+                fontSize: '13.5px',
+                fontWeight: 700,
+                opacity: compareIds.length === 2 ? 1 : 0.45,
+                cursor: compareIds.length === 2 ? 'pointer' : 'not-allowed',
+              }}
+            >
+              <Columns2 size={15} /> Bandingkan ({compareIds.length}/2)
+            </button>
+          </div>
+        ) : (
         <div
           style={{
             backgroundColor: 'rgba(255, 255, 255, 0.94)',
             backdropFilter: 'blur(16px)',
+            WebkitBackdropFilter: 'blur(16px)',
             borderRadius: '9999px',
-            padding: '10px 16px 10px 20px',
+            padding: '10px 14px 10px 18px',
             boxShadow: 'var(--shadow-float)',
             border: '1px solid rgba(229, 229, 234, 0.8)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: '16px',
+            gap: '14px',
           }}
         >
           {/* Progress & Counter */}
-          <div style={{ flex: 1 }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px', marginBottom: '4px' }}>
               <span style={{ fontSize: '16px', fontWeight: 800, color: 'var(--text)' }}>
                 {project.selectedFileNames.length}/{project.quota}
@@ -723,6 +965,7 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
             </button>
           )}
         </div>
+        )}
       </div>
 
       {/* Lightbox Modal */}
@@ -748,9 +991,30 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
           quota={project.quota}
           onToggleSelect={handleTogglePhoto}
           onClose={() => setIsSwipeMode(false)}
+          onOpenCompare={(idxA, idxB) => {
+            setIsSwipeMode(false);
+            setComparePair([idxA, idxB]);
+          }}
           hasWatermark={project.hasWatermark}
           studioName={activeStudioName}
           initialIndex={swipeInitialIndex}
+        />
+      )}
+
+      {/* Compare 2 Photos Side-by-Side / Stacked Mobile-First Modal */}
+      {comparePair && (
+        <ClientCompareModal
+          photos={project.photos}
+          initialIndexA={comparePair[0]}
+          initialIndexB={comparePair[1]}
+          selectedFileNames={project.selectedFileNames}
+          quota={project.quota}
+          locked={project.locked}
+          isCurrentDeviceSelector={isCurrentDeviceSelector}
+          hasWatermark={project.hasWatermark}
+          studioName={activeStudioName}
+          onToggleSelect={handleTogglePhoto}
+          onClose={() => setComparePair(null)}
         />
       )}
 

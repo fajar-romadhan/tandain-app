@@ -23,6 +23,7 @@ import { FgNewProjectModal } from './FgNewProjectModal';
 import { FgEditProjectModal } from './FgEditProjectModal';
 import { FgStudioSettings } from './FgStudioSettings';
 import { FgGuideModal } from './FgGuideModal';
+import { copyTextSafely } from '../../utils/clipboard';
 import type { Project, StudioProfile, AuthUser } from '../../types';
 import type { CloudWriteResult } from '../../services/supabase';
 
@@ -107,24 +108,25 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
     return true;
   });
 
-  const handleCopyLink = (p: Project, e: React.MouseEvent) => {
+  const handleCopyLink = async (p: Project, e: React.MouseEvent) => {
     e.stopPropagation();
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
     const url = `${origin}/?p=${p.slug}`;
-    navigator.clipboard.writeText(url);
-    setCopiedId(p.id);
-    setTimeout(() => setCopiedId(null), 2000);
+    const ok = await copyTextSafely(url);
+    if (ok) {
+      setCopiedId(p.id);
+      setTimeout(() => setCopiedId(null), 2000);
+    }
   };
 
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: 'var(--bg)', paddingBottom: '80px' }}>
+    <div style={{ minHeight: '100dvh', backgroundColor: 'var(--bg)', paddingBottom: '80px' }}>
       {/* Top Navbar */}
       <header
-        className="safe-top"
         style={{
           backgroundColor: 'var(--surface)',
           borderBottom: '1px solid var(--border-light)',
-          padding: '16px 20px',
+          padding: 'max(14px, env(safe-area-inset-top)) 16px 14px',
           boxShadow: 'var(--shadow-sm)',
         }}
       >

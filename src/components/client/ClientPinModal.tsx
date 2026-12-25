@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Lock, ArrowRight, Loader2 } from 'lucide-react';
+import { Lock, ArrowRight, Loader2, Eye, EyeOff } from 'lucide-react';
 
 interface ClientPinModalProps {
   studioName?: string;
@@ -13,6 +13,7 @@ interface ClientPinModalProps {
 
 export const ClientPinModal: React.FC<ClientPinModalProps> = ({ studioName, onVerifyPin }) => {
   const [pinInput, setPinInput] = useState('');
+  const [showPin, setShowPin] = useState(false);
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -48,11 +49,11 @@ export const ClientPinModal: React.FC<ClientPinModalProps> = ({ studioName, onVe
   return (
     <div
       style={{
-        minHeight: '100vh',
+        minHeight: '100dvh',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: '24px',
+        padding: 'max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom))',
         backgroundColor: 'var(--bg)',
       }}
     >
@@ -93,10 +94,11 @@ export const ClientPinModal: React.FC<ClientPinModalProps> = ({ studioName, onVe
         </p>
 
         <form onSubmit={handleSubmit}>
-          <div style={{ marginBottom: '16px' }}>
+          <div style={{ position: 'relative', marginBottom: '16px' }}>
             <input
-              type="password"
-              inputMode="numeric"
+              type={showPin ? 'text' : 'password'}
+              inputMode="text"
+              autoComplete="one-time-code"
               maxLength={16}
               autoFocus
               disabled={isSubmitting}
@@ -109,9 +111,10 @@ export const ClientPinModal: React.FC<ClientPinModalProps> = ({ studioName, onVe
               style={{
                 width: '100%',
                 height: '52px',
+                padding: '0 48px',
                 textAlign: 'center',
-                fontSize: '22px',
-                letterSpacing: '4px',
+                fontSize: '20px',
+                letterSpacing: '3px',
                 fontWeight: 700,
                 borderRadius: '16px',
                 border: error ? '2px solid var(--heart)' : '1px solid var(--border)',
@@ -119,6 +122,26 @@ export const ClientPinModal: React.FC<ClientPinModalProps> = ({ studioName, onVe
                 outline: 'none',
               }}
             />
+            <button
+              type="button"
+              onClick={() => setShowPin((v) => !v)}
+              style={{
+                position: 'absolute',
+                right: '4px',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                width: '44px',
+                height: '44px',
+                borderRadius: '12px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: 'var(--text-tertiary)',
+              }}
+              aria-label={showPin ? 'Sembunyikan PIN' : 'Tampilkan PIN'}
+            >
+              {showPin ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
           </div>
 
           {error && (

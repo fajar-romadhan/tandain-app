@@ -355,12 +355,12 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
                 value={clientUrl}
                 style={{
                   flex: 1,
-                  height: '38px',
+                  height: '42px',
                   padding: '0 10px',
                   borderRadius: '8px',
                   border: '1px solid var(--border)',
                   backgroundColor: '#FFFFFF',
-                  fontSize: '13px',
+                  fontSize: '16px',
                   color: 'var(--text)',
                 }}
               />
@@ -427,7 +427,7 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
           >
             <ShieldCheck size={18} color="#2E7D32" style={{ flexShrink: 0 }} />
             <span>
-              <b>Foto Tetap di Google Drive Anda:</b> {createdProject.hasPin ? 'Galeri dilindungi verifikasi PIN di server. ' : ''}{createdProject.hasWatermark ? `Watermark "${createdProject.studioName}" aktif pada tampilan preview.` : 'Watermark nonaktif.'}
+              <b>Foto Tetap di Google Drive Anda:</b> {createdProject.hasPin ? 'Galeri dilindungi verifikasi PIN di server. ' : ''}{createdProject.hasWatermark ? `Watermark "${createdProject.studioName}" + nama file tampil pada layar preview klien (cabut akses publik folder Drive setelah klien selesai memilih).` : 'Watermark nonaktif.'}
             </span>
           </div>
 
@@ -565,10 +565,10 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
                           triggerDetect(driveUrl, e.target.value);
                         }}
                         style={{
-                          padding: '3px 8px',
-                          fontSize: '11.5px',
+                          padding: '6px 10px',
+                          fontSize: '16px',
                           fontWeight: 600,
-                          borderRadius: '6px',
+                          borderRadius: '8px',
                           border: '1px solid #A5D6A7',
                           backgroundColor: '#FFFFFF',
                           color: '#1B5E20',
@@ -1000,8 +1000,8 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
                         type="text"
                         inputMode="numeric"
                         pattern="[0-9]*"
-                        maxLength={8}
-                        placeholder="Contoh PIN: 1234"
+                        maxLength={16}
+                        placeholder="Minimal 6 angka (misal 482910)"
                         value={pinValue}
                         onChange={(e) => setPinValue(e.target.value.replace(/[^0-9]/g, ''))}
                         style={{
@@ -1051,9 +1051,9 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
                         transition: 'all 0.15s ease',
                         whiteSpace: 'nowrap',
                       }}
-                      title="Buat 4 digit angka acak otomatis"
+                      title="Buat 6 digit angka acak otomatis"
                     >
-                      <span>🎲 Acak PIN</span>
+                      <span>🎲 Acak 6 Digit</span>
                     </button>
                   </div>
 

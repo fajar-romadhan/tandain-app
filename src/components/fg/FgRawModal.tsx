@@ -14,7 +14,8 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { Modal } from '../Modal';
-import { formatAsLightroomFilter } from '../../services/exportList';
+import { formatAsLightroomFilter, formatAsTxtList, downloadBlobFile } from '../../services/exportList';
+import { copyTextSafely } from '../../utils/clipboard';
 import {
   isFileSystemAccessSupported,
   scanFolderChrome,
@@ -57,6 +58,8 @@ export const FgRawModal: React.FC<FgRawModalProps> = ({
   const safariInputRef = useRef<HTMLInputElement | null>(null);
 
   const supported = isFileSystemAccessSupported();
+  const isMobileDevice =
+    typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 
   const resetState = () => {
     setStep('idle');
@@ -167,11 +170,19 @@ export const FgRawModal: React.FC<FgRawModalProps> = ({
     }
   };
 
-  const handleCopyLightroomFilter = () => {
+  const handleCopyLightroomFilter = async () => {
     const names = matched.length > 0 ? matched.map((m) => m.name) : selectedFileNames;
-    navigator.clipboard.writeText(formatAsLightroomFilter(names));
-    setCopiedLrFilter(true);
-    setTimeout(() => setCopiedLrFilter(false), 2400);
+    const ok = await copyTextSafely(formatAsLightroomFilter(names));
+    if (ok) {
+      setCopiedLrFilter(true);
+      setTimeout(() => setCopiedLrFilter(false), 2400);
+    }
+  };
+
+  const handleExportTxtList = () => {
+    const names = matched.length > 0 ? matched.map((m) => m.name) : selectedFileNames;
+    const safeClient = (clientName || 'klien').replace(/[^a-zA-Z0-9_-]/g, '_');
+    downloadBlobFile(formatAsTxtList(names), `daftar_pilihan_${safeClient}.txt`, 'text/plain;charset=utf-8');
   };
 
   const formatBytes = (b: number) => {
@@ -241,7 +252,7 @@ export const FgRawModal: React.FC<FgRawModalProps> = ({
               🔒 File kamu <b>tidak dikirim ke server</b> — semua diproses 100% di browser lokal
             </p>
 
-            {/* Notice for Safari / unsupported File System Access API */}
+            {/* Notice for Mobile HP OR Safari / unsupported File System Access API */}
             {!supported && (
               <div
                 style={{
@@ -256,21 +267,34 @@ export const FgRawModal: React.FC<FgRawModalProps> = ({
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontWeight: 800, color: '#B45309', marginBottom: '6px' }}>
-                  <AlertCircle size={16} /> Catatan untuk Pengguna Browser Safari
+                  <AlertCircle size={16} />{' '}
+                  {isMobileDevice
+                    ? 'Anda Membuka dari HP — Fitur Salin Folder RAW Khusus Laptop'
+                    : 'Catatan untuk Pengguna Browser Safari / Firefox'}
                 </div>
                 <p style={{ margin: '0 0 8px 0', fontSize: '12px' }}>
-                  Browser Safari di Mac belum mendukung salin folder otomatis secara langsung. Gunakan Google Chrome / Edge, atau pilih cara alternatif di bawah.
+                  {isMobileDevice
+                    ? 'Salin otomatis file RAW dari harddisk dilakukan lewat Google Chrome / Edge di laptop/PC. Dari HP, Anda tetap bisa langsung menyalin Filter Lightroom (1 Baris) atau mengunduh daftar .TXT di bawah:'
+                    : 'Browser ini belum mendukung salin folder otomatis langsung. Gunakan Google Chrome / Edge di laptop, atau pakai Filter Lightroom 1 Baris / daftar .TXT di bawah.'}
                 </p>
-                <div style={{ backgroundColor: 'rgba(255, 255, 255, 0.75)', borderRadius: '10px', padding: '10px 12px', fontSize: '12px' }}>
-                  <p style={{ fontWeight: 800, margin: '0 0 5px 0', color: '#92400E' }}>💡 Pilihan Praktis di Mac:</p>
-                  <ul style={{ margin: 0, paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '5px' }}>
-                    <li>
-                      <b>Buka lewat Google Chrome / Edge (Paling Cepat):</b> Buka Tandain di Chrome/Edge agar bisa langsung salin semua file RAW dengan 1 klik.
-                    </li>
-                    <li>
-                      <b>Salin Nama File / Unduh Daftar TXT:</b> Klik <b>"Salin Nama File"</b> atau <b>"Export TXT"</b>, lalu tempel ke kolom pencarian <b>Finder Mac (Cmd + F)</b> atau <b>Lightroom</b>.
-                    </li>
-                  </ul>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '8px' }}>
+                  <button
+                    type="button"
+                    onClick={handleCopyLightroomFilter}
+                    className="pill-btn pill-btn-primary"
+                    style={{ flex: '1 1 160px', height: '44px', fontSize: '13px', fontWeight: 700 }}
+                  >
+                    {copiedLrFilter ? <Check size={15} /> : <Copy size={15} />}
+                    {copiedLrFilter ? 'Filter Lightroom Tersalin!' : 'Salin Filter Lightroom (1 Baris)'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportTxtList}
+                    className="pill-btn pill-btn-secondary"
+                    style={{ flex: '1 1 120px', height: '44px', fontSize: '13px', fontWeight: 700 }}
+                  >
+                    <Download size={15} /> Unduh .TXT
+                  </button>
                 </div>
               </div>
             )}
@@ -305,7 +329,8 @@ export const FgRawModal: React.FC<FgRawModalProps> = ({
                 </button>
               )}
 
-              {/* Safari / webkitdirectory fallback */}
+              {/* Safari / webkitdirectory fallback — disembunyikan di HP agar tidak memicu dialog rusak */}
+              {!isMobileDevice && (
               <>
                 <input
                   ref={safariInputRef}
@@ -322,7 +347,7 @@ export const FgRawModal: React.FC<FgRawModalProps> = ({
                   onClick={() => safariInputRef.current?.click()}
                   style={{
                     width: '100%',
-                    height: supported ? '44px' : '56px',
+                    height: supported ? '44px' : '52px',
                     borderRadius: '14px',
                     background: supported ? 'var(--surface)' : 'linear-gradient(135deg, #1D4ED8 0%, #2563EB 100%)',
                     backgroundColor: supported ? 'var(--surface)' : '#1D4ED8',
@@ -341,14 +366,10 @@ export const FgRawModal: React.FC<FgRawModalProps> = ({
                   <HardDrive size={supported ? 15 : 20} />
                   {supported
                     ? 'Alternatif: pilih folder via dialog biasa (Safari / macOS)'
-                    : 'Coba Pilih Folder RAW via Safari'}
+                    : 'Coba Pilih Folder RAW via Browser Ini'}
                 </button>
-                {!supported && (
-                  <p style={{ fontSize: '11px', color: 'var(--text-tertiary)', textAlign: 'center', margin: '4px 0 0 0' }}>
-                    *Pada Safari macOS, pastikan menyetujui izin baca folder saat diminta sistem Finder.
-                  </p>
-                )}
               </>
+              )}
             </div>
 
             <button

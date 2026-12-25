@@ -26,6 +26,7 @@ import {
   Download,
 } from 'lucide-react';
 import { Modal } from '../Modal';
+import { copyTextSafely } from '../../utils/clipboard';
 import {
   canInstallPwa,
   isPwaOfflineReady,
@@ -306,34 +307,42 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
     }
   };
 
-  const handleCopyMatchedNames = () => {
+  const handleCopyMatchedNames = async () => {
     const names = matched.length > 0 ? matched.map((m) => m.name) : parsed.tokens;
-    navigator.clipboard.writeText(names.join('\n'));
-    setCopiedList(true);
-    setTimeout(() => setCopiedList(false), 2000);
+    const ok = await copyTextSafely(names.join('\n'));
+    if (ok) {
+      setCopiedList(true);
+      setTimeout(() => setCopiedList(false), 2000);
+    }
   };
 
-  const handleCopyLightroomFilter = () => {
+  const handleCopyLightroomFilter = async () => {
     const names = matched.length > 0 ? matched.map((m) => m.name) : parsed.tokens;
-    navigator.clipboard.writeText(formatAsLightroomFilter(names));
-    setCopiedLrFilter(true);
-    setTimeout(() => setCopiedLrFilter(false), 2400);
+    const ok = await copyTextSafely(formatAsLightroomFilter(names));
+    if (ok) {
+      setCopiedLrFilter(true);
+      setTimeout(() => setCopiedLrFilter(false), 2400);
+    }
   };
 
-  const handleCopyMissingWa = () => {
+  const handleCopyMissingWa = async () => {
     const msg = `Halo kak, mohon dicek kembali ya — nomor foto berikut belum ketemu di folder kamera kami:\n${missing
       .map((m, i) => `${i + 1}. ${m}`)
       .join('\n')}\nBoleh dibantu cek lagi nomornya ya kak 🙏`;
-    navigator.clipboard.writeText(msg);
-    setCopiedMissing(true);
-    setTimeout(() => setCopiedMissing(false), 2500);
+    const ok = await copyTextSafely(msg);
+    if (ok) {
+      setCopiedMissing(true);
+      setTimeout(() => setCopiedMissing(false), 2500);
+    }
   };
 
-  const handleCopyLaptopLink = () => {
+  const handleCopyLaptopLink = async () => {
     const url = typeof window !== 'undefined' ? `${window.location.origin}/?tool=raw` : 'https://tandain-id.pages.dev/?tool=raw';
-    navigator.clipboard.writeText(url);
-    setCopiedLaptopLink(true);
-    setTimeout(() => setCopiedLaptopLink(false), 2500);
+    const ok = await copyTextSafely(url);
+    if (ok) {
+      setCopiedLaptopLink(true);
+      setTimeout(() => setCopiedLaptopLink(false), 2500);
+    }
   };
 
   const handleExportTxt = () => {
@@ -967,37 +976,63 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
                     : 'Tempel Daftar Foto Dulu di Atas'}
                 </button>
               ) : (
-                <div>
-                  <input
-                    ref={safariInputRef}
-                    type="file"
-                    // @ts-expect-error webkitdirectory supported on Safari/Firefox
-                    webkitdirectory=""
-                    directory=""
-                    multiple
-                    onChange={handleSafariSelect}
-                    style={{ display: 'none' }}
-                  />
-                  <button
-                    type="button"
-                    disabled={parsed.tokens.length === 0}
-                    onClick={() => safariInputRef.current?.click()}
-                    className="pill-btn pill-btn-primary"
-                    style={{
-                      width: '100%',
-                      height: '50px',
-                      fontSize: '15px',
-                      fontWeight: 700,
-                      justifyContent: 'center',
-                      gap: '8px',
-                      opacity: parsed.tokens.length === 0 ? 0.5 : 1,
-                    }}
-                  >
-                    <FolderOpen size={18} />
-                    {parsed.tokens.length > 0
-                      ? `Pilih Folder Foto (${parsed.tokens.length} foto)`
-                      : 'Tempel Daftar Foto Dulu di Atas'}
-                  </button>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {parsed.tokens.length > 0 && (
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        onClick={handleCopyLightroomFilter}
+                        className="pill-btn pill-btn-primary"
+                        style={{ flex: '1 1 170px', height: '48px', fontSize: '13.5px', fontWeight: 700 }}
+                      >
+                        {copiedLrFilter ? <Check size={16} /> : <Copy size={16} />}
+                        {copiedLrFilter ? 'Filter Lightroom Tersalin!' : `Salin Filter Lightroom (${parsed.tokens.length})`}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleExportTxt}
+                        className="pill-btn pill-btn-secondary"
+                        style={{ flex: '1 1 120px', height: '48px', fontSize: '13.5px', fontWeight: 700 }}
+                      >
+                        <FileText size={16} /> Unduh .TXT
+                      </button>
+                    </div>
+                  )}
+
+                  {!isMobileDevice && (
+                    <div>
+                      <input
+                        ref={safariInputRef}
+                        type="file"
+                        // @ts-expect-error webkitdirectory supported on Safari/Firefox
+                        webkitdirectory=""
+                        directory=""
+                        multiple
+                        onChange={handleSafariSelect}
+                        style={{ display: 'none' }}
+                      />
+                      <button
+                        type="button"
+                        disabled={parsed.tokens.length === 0}
+                        onClick={() => safariInputRef.current?.click()}
+                        className="pill-btn pill-btn-secondary"
+                        style={{
+                          width: '100%',
+                          height: '48px',
+                          fontSize: '14px',
+                          fontWeight: 700,
+                          justifyContent: 'center',
+                          gap: '8px',
+                          opacity: parsed.tokens.length === 0 ? 0.5 : 1,
+                        }}
+                      >
+                        <FolderOpen size={18} />
+                        {parsed.tokens.length > 0
+                          ? `Pilih Folder Foto (${parsed.tokens.length} foto)`
+                          : 'Tempel Daftar Foto Dulu di Atas'}
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
 

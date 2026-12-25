@@ -165,8 +165,18 @@ export const FgAuthModal: React.FC<FgAuthModalProps> = ({ isOpen, onClose, onSuc
     }
   };
 
+  const isInAppBrowser =
+    typeof navigator !== 'undefined' &&
+    /WhatsApp|FBAN|FBAV|Instagram|Line\/|MicroMessenger|; wv\)/i.test(navigator.userAgent);
+
   // Jalur 2: Masuk Cepat dengan Akun Google
   const handleGoogleLogin = async () => {
+    if (isInAppBrowser) {
+      setErrorMsg(
+        'Login Google diblokir oleh browser di dalam aplikasi (WhatsApp/Instagram). Silakan klik titik tiga (⋮) lalu pilih "Buka di Chrome / Safari", atau langsung masuk lewat Email & Password di atas.'
+      );
+      return;
+    }
     setIsGoogleLoading(true);
     setErrorMsg('');
     try {
@@ -680,6 +690,23 @@ export const FgAuthModal: React.FC<FgAuthModalProps> = ({ isOpen, onClose, onSuc
         {/* ==========================================================
             JALUR 2: AKUN GOOGLE OAUTH
             ========================================================== */}
+        {isInAppBrowser && (
+          <div
+            style={{
+              padding: '10px 12px',
+              borderRadius: '12px',
+              backgroundColor: '#FFFBEB',
+              border: '1px solid #FDE68A',
+              color: '#92400E',
+              fontSize: '12px',
+              lineHeight: 1.5,
+              marginBottom: '10px',
+              textAlign: 'left',
+            }}
+          >
+            ⚠️ <b>Terdeteksi dibuka dari WhatsApp/Instagram:</b> Google melarang login di browser dalam aplikasi. Gunakan <b>Email &amp; Password di atas</b>, atau buka halaman ini di <b>Chrome / Safari</b>.
+          </div>
+        )}
         <button
           id="btn-login-google"
           type="button"

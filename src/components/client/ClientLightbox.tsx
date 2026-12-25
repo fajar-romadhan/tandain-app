@@ -243,6 +243,7 @@ export const ClientLightbox: React.FC<ClientLightboxProps> = ({
       style={{
         position: 'fixed',
         inset: 0,
+        height: '100dvh',
         zIndex: 2000,
         backgroundColor: '#000000',
         display: 'flex',
@@ -407,7 +408,10 @@ export const ClientLightbox: React.FC<ClientLightboxProps> = ({
 
       {/* Main Image Container */}
       <div
-        className="no-save-preview"
+        className={`no-save-preview ${hasWatermark ? 'watermark-protected' : ''}`}
+        onContextMenu={(e) => {
+          if (hasWatermark) e.preventDefault();
+        }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
@@ -446,9 +450,9 @@ export const ClientLightbox: React.FC<ClientLightboxProps> = ({
           draggable={false}
         />
 
-        {/* Pro Photographer Watermark (Top-Center, Clean & Minimalist) */}
+        {/* Pro Photographer Watermark (Tengah + Pill Nama File) */}
         {hasWatermark && (
-          <PhotoWatermark studioName={studioName} size="lg" style={{ top: '24px' }} />
+          <PhotoWatermark studioName={studioName} fileName={currentPhoto.name} size="lg" style={{ top: '24px' }} />
         )}
 
         {/* Double Tap Big Heart Burst Animation */}

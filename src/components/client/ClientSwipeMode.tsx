@@ -12,6 +12,7 @@ import {
   Loader2,
   ZoomIn,
   ZoomOut,
+  Columns2,
 } from 'lucide-react';
 import type { Photo } from '../../types';
 import { downloadPhotoHd } from '../../services/photoDownload';
@@ -23,6 +24,7 @@ interface ClientSwipeModeProps {
   quota: number;
   onToggleSelect: (filename: string) => void;
   onClose: () => void;
+  onOpenCompare?: (indexA: number, indexB: number) => void;
   hasWatermark?: boolean;
   studioName?: string;
   initialIndex?: number;
@@ -34,6 +36,7 @@ export const ClientSwipeMode: React.FC<ClientSwipeModeProps> = ({
   quota,
   onToggleSelect,
   onClose,
+  onOpenCompare,
   hasWatermark = false,
   studioName,
   initialIndex = 0,
@@ -430,6 +433,7 @@ export const ClientSwipeMode: React.FC<ClientSwipeModeProps> = ({
       style={{
         position: 'fixed',
         inset: 0,
+        height: '100dvh',
         zIndex: 2000,
         backgroundColor: '#0F0F12',
         display: 'flex',
@@ -476,15 +480,43 @@ export const ClientSwipeMode: React.FC<ClientSwipeModeProps> = ({
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          {onOpenCompare && photos.length >= 2 && currentPhoto && (
+            <button
+              type="button"
+              onClick={() => {
+                const partnerIdx = currentIndex > 0 ? currentIndex - 1 : 1;
+                onOpenCompare(partnerIdx, currentIndex);
+              }}
+              style={{
+                height: '38px',
+                padding: '0 11px',
+                borderRadius: '9999px',
+                backgroundColor: 'rgba(10, 132, 255, 0.24)',
+                border: '1px solid rgba(100, 210, 255, 0.35)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                color: '#FFFFFF',
+                fontSize: '12px',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+              title="Bandingkan dengan foto sebelahnya"
+              aria-label="Bandingkan 2 foto"
+            >
+              <Columns2 size={14} />
+              <span>Banding</span>
+            </button>
+          )}
           <span style={{ fontSize: '12px', fontWeight: 700, color: 'rgba(255, 255, 255, 0.5)' }}>
             {Math.min(currentIndex + 1, photos.length)} / {photos.length}
           </span>
           <button
             onClick={onClose}
             style={{
-              width: '36px',
-              height: '36px',
+              width: '40px',
+              height: '40px',
               borderRadius: '50%',
               backgroundColor: 'rgba(255, 255, 255, 0.12)',
               border: '1px solid rgba(255, 255, 255, 0.15)',
@@ -654,7 +686,7 @@ export const ClientSwipeMode: React.FC<ClientSwipeModeProps> = ({
             style={{
               width: '100%',
               maxWidth: '420px',
-              height: 'calc(100vh - 240px)',
+              height: 'calc(100dvh - 235px)',
               maxHeight: '560px',
               position: 'absolute',
               borderRadius: '24px',
@@ -701,11 +733,14 @@ export const ClientSwipeMode: React.FC<ClientSwipeModeProps> = ({
             onTouchMove={handleTouchMove}
             onTouchEnd={handleTouchEnd}
             onDoubleClick={handleToggleZoom}
-            className="card-ios"
+            onContextMenu={(e) => {
+              if (hasWatermark) e.preventDefault();
+            }}
+            className={`card-ios no-save-preview ${hasWatermark ? 'watermark-protected' : ''}`}
             style={{
               width: '100%',
               maxWidth: '420px',
-              height: 'calc(100vh - 240px)',
+              height: 'calc(100dvh - 235px)',
               maxHeight: '560px',
               position: 'relative',
               borderRadius: '24px',
@@ -766,8 +801,8 @@ export const ClientSwipeMode: React.FC<ClientSwipeModeProps> = ({
                 }}
                 disabled={zoomScale <= 1}
                 style={{
-                  width: '28px',
-                  height: '28px',
+                  width: '36px',
+                  height: '36px',
                   borderRadius: '50%',
                   border: 'none',
                   backgroundColor: 'transparent',
@@ -781,7 +816,7 @@ export const ClientSwipeMode: React.FC<ClientSwipeModeProps> = ({
                 title="Perkecil Zoom (-)"
                 aria-label="Perkecil Zoom"
               >
-                <ZoomOut size={15} />
+                <ZoomOut size={16} />
               </button>
 
               <button
@@ -791,7 +826,7 @@ export const ClientSwipeMode: React.FC<ClientSwipeModeProps> = ({
                   handleToggleZoom();
                 }}
                 style={{
-                  padding: '2px 8px',
+                  padding: '4px 8px',
                   borderRadius: '9999px',
                   border: 'none',
                   backgroundColor: zoomScale > 1 ? 'rgba(0, 122, 255, 0.45)' : 'rgba(255, 255, 255, 0.14)',
@@ -799,7 +834,7 @@ export const ClientSwipeMode: React.FC<ClientSwipeModeProps> = ({
                   fontSize: '11px',
                   fontWeight: 700,
                   cursor: 'pointer',
-                  minWidth: '42px',
+                  minWidth: '44px',
                   textAlign: 'center',
                   transition: 'all 0.15s ease',
                 }}
@@ -816,8 +851,8 @@ export const ClientSwipeMode: React.FC<ClientSwipeModeProps> = ({
                 }}
                 disabled={zoomScale >= 3.5}
                 style={{
-                  width: '28px',
-                  height: '28px',
+                  width: '36px',
+                  height: '36px',
                   borderRadius: '50%',
                   border: 'none',
                   backgroundColor: 'transparent',
@@ -831,7 +866,7 @@ export const ClientSwipeMode: React.FC<ClientSwipeModeProps> = ({
                 title="Perbesar Zoom (+)"
                 aria-label="Perbesar Zoom"
               >
-                <ZoomIn size={15} />
+                <ZoomIn size={16} />
               </button>
             </div>
 
@@ -893,9 +928,9 @@ export const ClientSwipeMode: React.FC<ClientSwipeModeProps> = ({
               />
             </div>
 
-            {/* Pro Photographer Watermark (Top-Center, Clean & Minimalist) */}
+            {/* Pro Photographer Watermark (Tengah + Pill Nama File) */}
             {hasWatermark && (
-              <PhotoWatermark studioName={studioName} size="md" />
+              <PhotoWatermark studioName={studioName} fileName={currentPhoto.name} size="md" />
             )}
 
             {/* Gradient Overlay for Photo Details & Direct Download Button */}

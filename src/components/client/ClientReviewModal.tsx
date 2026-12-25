@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { CheckCircle2, MessageCircle, Trash2, ArrowLeft, Loader2, AlertCircle } from 'lucide-react';
+import { CheckCircle2, MessageCircle, Trash2, ArrowLeft, Loader2, AlertCircle, Lock } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { Modal } from '../Modal';
+import { PhotoWatermark } from '../common/PhotoWatermark';
 import type { Photo, Project, StudioProfile } from '../../types';
 import type { CloudWriteResult } from '../../services/supabase';
 
@@ -82,7 +83,7 @@ Mohon segera diproses ya kak. Terima kasih! ✨`;
       onClose={() => {
         if (!isSubmitted) onClose();
       }}
-      title={isSubmitted ? 'Pilihan Terkirim! 🎉' : 'Periksa Pilihanmu'}
+      title={isSubmitted ? 'Pilihan Terkirim! 🎉' : project.locked ? 'Daftar Pilihan (Terkunci)' : 'Periksa Pilihanmu'}
       maxWidth="600px"
     >
       {!isSubmitted ? (
@@ -92,6 +93,8 @@ Mohon segera diproses ya kak. Terima kasih! ✨`;
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
+              gap: '8px',
+              flexWrap: 'wrap',
               marginBottom: '16px',
             }}
           >
@@ -107,24 +110,37 @@ Mohon segera diproses ya kak. Terima kasih! ✨`;
                 borderRadius: '9999px',
                 fontSize: '13px',
                 fontWeight: 600,
-                backgroundColor:
-                  selectedFileNames.length === project.quota
-                    ? 'var(--status-green-bg)'
-                    : 'var(--status-amber-bg)',
-                color:
-                  selectedFileNames.length === project.quota
-                    ? 'var(--status-green-text)'
-                    : 'var(--status-amber-text)',
+                backgroundColor: project.locked
+                  ? 'var(--status-gray-bg)'
+                  : selectedFileNames.length === project.quota
+                  ? 'var(--status-green-bg)'
+                  : 'var(--status-amber-bg)',
+                color: project.locked
+                  ? 'var(--status-gray-text)'
+                  : selectedFileNames.length === project.quota
+                  ? 'var(--status-green-text)'
+                  : 'var(--status-amber-text)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
               }}
             >
-              {selectedFileNames.length === project.quota
-                ? 'Pas sesuai paket ✓'
-                : `Masih sisa ${project.quota - selectedFileNames.length} foto`}
+              {project.locked ? (
+                <>
+                  <Lock size={13} /> Terkunci
+                </>
+              ) : selectedFileNames.length === project.quota ? (
+                'Pas sesuai paket ✓'
+              ) : (
+                `Masih sisa ${project.quota - selectedFileNames.length} foto`
+              )}
             </span>
           </div>
 
           <p style={{ fontSize: '14px', color: 'var(--text-secondary)', marginBottom: '16px' }}>
-            Setelah dikirim, pilihan akan dikunci agar fotografer bisa langsung menyiapkan file RAW untuk diedit.
+            {project.locked
+              ? 'Galeri ini sudah dikunci. Jika ingin mengubah pilihan, hubungi fotografer untuk membuka kunci galeri.'
+              : 'Setelah dikirim, pilihan akan dikunci agar fotografer bisa langsung menyiapkan file RAW untuk diedit.'}
           </p>
 
           {/* Selected Photos List */}
@@ -138,55 +154,108 @@ Mohon segera diproses ya kak. Terima kasih! ✨`;
               marginBottom: '20px',
             }}
           >
-            {selectedPhotos.map((photo, idx) => (
-              <div
-                key={photo.id}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '8px 12px',
-                  borderRadius: '12px',
-                  backgroundColor: idx % 2 === 0 ? 'var(--surface-subtle)' : 'transparent',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <img
-                    src={photo.url}
-                    alt={photo.name}
-                    loading="lazy"
-                    decoding="async"
-                    style={{
-                      width: '44px',
-                      height: '44px',
-                      borderRadius: '8px',
-                      objectFit: 'cover',
-                    }}
-                  />
-                  <div>
-                    <p style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text)' }}>
-                      {photo.name}
-                    </p>
-                    <span style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>
-                      Pilihan #{idx + 1}
-                    </span>
-                  </div>
-                </div>
+            {selectedPhotos.map((photo, idx) => {
+              const thumbSrc =
+                photo.thumbnailUrl ||
+                (photo.url?.includes('lh3.googleusercontent.com')
+                  ? photo.url.replace(/=w\d+/i, '=w400')
+                  : photo.url);
 
-                <button
-                  onClick={() => onRemovePhoto(photo.name)}
+              return (
+                <div
+                  key={photo.id}
                   style={{
-                    color: 'var(--text-tertiary)',
-                    padding: '8px',
-                    borderRadius: '8px',
-                    transition: 'color 0.15s ease',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '10px',
+                    padding: '8px 10px',
+                    borderRadius: '12px',
+                    backgroundColor: idx % 2 === 0 ? 'var(--surface-subtle)' : 'transparent',
                   }}
-                  title="Hapus dari pilihan"
                 >
-                  <Trash2 size={16} />
-                </button>
-              </div>
-            ))}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
+                    <div
+                      className={`no-save-preview ${project.hasWatermark ? 'watermark-protected' : ''}`}
+                      onContextMenu={(e) => {
+                        if (project.hasWatermark) e.preventDefault();
+                      }}
+                      style={{
+                        position: 'relative',
+                        width: '48px',
+                        height: '48px',
+                        borderRadius: '8px',
+                        overflow: 'hidden',
+                        flexShrink: 0,
+                        backgroundColor: '#EAEAEA',
+                      }}
+                    >
+                      <img
+                        src={thumbSrc}
+                        alt={photo.name}
+                        loading="lazy"
+                        decoding="async"
+                        draggable={false}
+                        style={{
+                          width: '100%',
+                          height: '100%',
+                          objectFit: 'cover',
+                          display: 'block',
+                          pointerEvents: project.hasWatermark ? 'none' : 'auto',
+                        }}
+                      />
+                      {project.hasWatermark && (
+                        <PhotoWatermark
+                          studioName={targetStudioName}
+                          fileName={photo.name}
+                          size="sm"
+                          compact
+                        />
+                      )}
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <p
+                        style={{
+                          fontSize: '14px',
+                          fontWeight: 600,
+                          color: 'var(--text)',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {photo.name}
+                      </p>
+                      <span style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>
+                        Pilihan #{idx + 1}
+                      </span>
+                    </div>
+                  </div>
+
+                  {!project.locked && (
+                    <button
+                      type="button"
+                      onClick={() => onRemovePhoto(photo.name)}
+                      style={{
+                        width: '40px',
+                        height: '40px',
+                        flexShrink: 0,
+                        color: 'var(--text-tertiary)',
+                        borderRadius: '10px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        transition: 'color 0.15s ease',
+                      }}
+                      title="Hapus dari pilihan"
+                      aria-label={`Hapus ${photo.name} dari pilihan`}
+                    >
+                      <Trash2 size={17} />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
 
           {submitError && (
@@ -211,40 +280,66 @@ Mohon segera diproses ya kak. Terima kasih! ✨`;
           )}
 
           {/* Action Buttons */}
-          <div style={{ display: 'flex', gap: '12px' }}>
-            <button
-              onClick={onClose}
-              disabled={isSubmitting}
-              className="pill-btn pill-btn-secondary"
-              style={{ flex: 1 }}
-            >
-              <ArrowLeft size={16} /> Cek Lagi
-            </button>
-            <button
-              onClick={handleConfirmSubmit}
-              disabled={isSubmitting || selectedFileNames.length === 0}
-              className="pill-btn"
-              style={{
-                flex: 1.5,
-                fontSize: '15px',
-                height: '46px',
-                backgroundColor: studioAccent,
-                color: '#FFFFFF',
-                boxShadow: `0 6px 20px ${studioAccent}55`,
-                fontWeight: 700,
-                opacity: isSubmitting || selectedFileNames.length === 0 ? 0.7 : 1,
-                transition: 'all 0.2s ease',
-              }}
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 size={16} className="animate-spin" /> Menyimpan...
-                </>
-              ) : (
-                'Gas Kirim Pilihan 🚀'
+          {project.locked ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {targetWhatsapp && (
+                <a
+                  href={`https://wa.me/${targetWhatsapp}?text=${generateWaMessage()}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="pill-btn pill-btn-whatsapp"
+                  style={{ width: '100%', height: '48px', fontSize: '15px', fontWeight: 700 }}
+                >
+                  <MessageCircle size={18} /> Konfirmasi Ulang ke WA Fotografer
+                </a>
               )}
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={onClose}
+                className="pill-btn pill-btn-secondary"
+                style={{ width: '100%', height: '44px' }}
+              >
+                Tutup
+              </button>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', gap: '12px' }}>
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={isSubmitting}
+                className="pill-btn pill-btn-secondary"
+                style={{ flex: 1, height: '46px' }}
+              >
+                <ArrowLeft size={16} /> Cek Lagi
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmSubmit}
+                disabled={isSubmitting || selectedFileNames.length === 0}
+                className="pill-btn"
+                style={{
+                  flex: 1.5,
+                  fontSize: '15px',
+                  height: '46px',
+                  backgroundColor: studioAccent,
+                  color: '#FFFFFF',
+                  boxShadow: `0 6px 20px ${studioAccent}55`,
+                  fontWeight: 700,
+                  opacity: isSubmitting || selectedFileNames.length === 0 ? 0.7 : 1,
+                  transition: 'all 0.2s ease',
+                }}
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2 size={16} className="animate-spin" /> Menyimpan...
+                  </>
+                ) : (
+                  'Gas Kirim Pilihan 🚀'
+                )}
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         <div style={{ textAlign: 'center', padding: '16px 8px' }}>

@@ -173,9 +173,12 @@ export const clearLegacyStorage = () => {
   localStorage.removeItem(STORAGE_KEYS.STUDIO);
 };
 
-/** Remove per-photographer cached projects & studio profile on logout (shared studio laptop protection). */
+/** Remove per-photographer cached projects, studio profile & realtime ping snapshot on logout. */
 export const clearOwnerCache = (ownerId?: string | null) => {
-  if (typeof window === 'undefined' || !ownerId) return;
-  localStorage.removeItem(projectsKey(ownerId));
-  localStorage.removeItem(studioKey(ownerId));
+  if (typeof window === 'undefined') return;
+  if (ownerId) {
+    localStorage.removeItem(projectsKey(ownerId));
+    localStorage.removeItem(studioKey(ownerId));
+  }
+  localStorage.removeItem('tandain_realtime_ping');
 };

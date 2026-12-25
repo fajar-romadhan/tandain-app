@@ -405,26 +405,88 @@ export async function smartResolveDriveFolder(
   throw new Error('Folder Google Drive ini kosong, tidak ditemukan file foto JPG/PNG.');
 }
 
-// Vercel Serverless Handler
+const VERCEL_DEFAULT_SUPABASE_URL = 'https://iwkxcppbhxdkiuborexk.supabase.co';
+const VERCEL_DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_gIFstRxDA5Et-svM70T9Tg_jAAtNp95';
+
+const isVercelAllowedOrigin = (origin: string | undefined): boolean => {
+  if (!origin) return false;
+  if (
+    origin === 'https://tandain-id.pages.dev' ||
+    origin === 'https://tandain-app.vercel.app' ||
+    origin === 'http://localhost:5173' ||
+    origin === 'http://127.0.0.1:5173'
+  ) {
+    return true;
+  }
+  return /^https:\/\/[a-z0-9-]+\.tandain-id\.pages\.dev$/i.test(origin);
+};
+
+// Vercel Serverless Handler (Hardened — mirrors functions/api/drive.ts)
 export default async function handler(req: any, res: any) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  const origin = typeof req.headers?.origin === 'string' ? req.headers.origin : undefined;
+  res.setHeader('Vary', 'Origin');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  if (isVercelAllowedOrigin(origin) && origin) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+  }
 
   if (req.method === 'OPTIONS') {
-    return res.status(200).end();
+    return res.status(204).end();
+  }
+
+  const authHeader = typeof req.headers?.authorization === 'string' ? req.headers.authorization : '';
+  const match = authHeader.match(/^Bearer\s+([A-Za-z0-9._-]{20,})$/i);
+  if (!match) {
+    return res.status(401).json({
+      success: false,
+      error: 'Akses ditolak. Silakan login sebagai fotografer terlebih dahulu.',
+    });
+  }
+
+  try {
+    const supabaseUrl = (process.env.VITE_SUPABASE_URL || VERCEL_DEFAULT_SUPABASE_URL).replace(/\/+$/, '');
+    const anonKey = process.env.VITE_SUPABASE_ANON_KEY || VERCEL_DEFAULT_SUPABASE_ANON_KEY;
+    const authRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      method: 'GET',
+      headers: {
+        apikey: anonKey,
+        Authorization: `Bearer ${match[1]}`,
+      },
+    });
+    if (!authRes.ok) {
+      return res.status(401).json({
+        success: false,
+        error: 'Sesi login tidak valid. Silakan masuk ulang.',
+      });
+    }
+  } catch {
+    return res.status(401).json({
+      success: false,
+      error: 'Gagal memverifikasi sesi login.',
+    });
   }
 
   try {
     const { folderId, subfolderId } = req.query || {};
-    if (!folderId || typeof folderId !== 'string') {
+    if (!folderId || typeof folderId !== 'string' || !isValidDriveId(folderId)) {
       return res.status(400).json({
         success: false,
-        error: 'Parameter folderId wajib diisi.',
+        error: 'Parameter folderId wajib diisi dengan ID folder Google Drive yang valid.',
+      });
+    }
+    if (subfolderId && (typeof subfolderId !== 'string' || !isValidDriveId(subfolderId))) {
+      return res.status(400).json({
+        success: false,
+        error: 'Parameter subfolderId tidak valid.',
       });
     }
 
-    const result = await smartResolveDriveFolder(folderId, subfolderId as string | undefined);
+    const result = await smartResolveDriveFolder(
+      folderId,
+      typeof subfolderId === 'string' ? subfolderId : undefined,
+      process.env.GOOGLE_DRIVE_API_KEY
+    );
     return res.status(200).json({
       success: true,
       ...result,
@@ -433,7 +495,7 @@ export default async function handler(req: any, res: any) {
     console.error('Drive resolver error:', err);
     return res.status(500).json({
       success: false,
-      error: err.message || 'Gagal memproses folder Google Drive.',
+      error: 'Gagal memproses folder Google Drive. Pastikan link folder publik dan coba lagi.',
     });
   }
 }

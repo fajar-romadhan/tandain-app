@@ -930,7 +930,9 @@ export function App() {
           style={{
             position: 'fixed',
             left: '50%',
-            bottom: '24px',
+            bottom: currentView === 'client'
+              ? 'calc(92px + env(safe-area-inset-bottom))'
+              : 'calc(24px + env(safe-area-inset-bottom))',
             transform: 'translateX(-50%)',
             zIndex: 2000,
             maxWidth: 'calc(100% - 32px)',

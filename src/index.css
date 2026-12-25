@@ -355,11 +355,18 @@ a {
 .no-save-preview {
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .no-save-preview img {
-  -webkit-user-drag: auto;
-  pointer-events: auto;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+}
+
+.no-save-preview.watermark-protected img {
+  pointer-events: none;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
 }
 
 .photo-shield-layer {

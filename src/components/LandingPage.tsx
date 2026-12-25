@@ -854,10 +854,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <ShieldCheck size={22} />
               </div>
               <h4 style={{ fontSize: '18px', fontWeight: 800, color: '#1D1D1F', marginBottom: '8px' }}>
-                Watermark Pro Otomatis
+                Watermark Nama Studio &amp; File
               </h4>
               <p style={{ fontSize: '13.5px', color: '#6E6E73', lineHeight: 1.6 }}>
-                Watermark studio minimalis di bagian atas foto klien secara realtime. Lindungi karyamu dari screenshot liar dengan 1 kali klik.
+                Watermark nama studio + nomor file otomatis tampil di tengah foto preview klien dengan 1 klik, dilengkapi proteksi tekan-tahan di HP.
               </p>
             </div>
           </div>
@@ -904,14 +904,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             Klien foto menikmati pengalaman kurasi yang menyenangkan langsung dari browser smartphone. Tap love ❤️ pada foto favorit, zoom layar penuh, dan kirim saat kuota pas.
           </p>
 
-          {/* Category Filter Pills (Apple Segmented Control) */}
+          {/* Category Filter Pills (Apple Segmented Control — wrap-safe on 360px mobile) */}
           <div
             style={{
               display: 'inline-flex',
               alignItems: 'center',
+              justifyContent: 'center',
+              flexWrap: 'wrap',
+              maxWidth: '100%',
               gap: '4px',
               padding: '4px',
-              borderRadius: '9999px',
+              borderRadius: '20px',
               backgroundColor: '#F5F5F7',
               border: '1px solid rgba(0, 0, 0, 0.06)',
               marginBottom: '36px',
@@ -1419,7 +1422,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
               gap: '24px',
             }}
           >

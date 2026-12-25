@@ -41,7 +41,7 @@ export const Modal: React.FC<ModalProps> = ({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: '16px',
+        padding: 'max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom))',
         backgroundColor: 'rgba(0, 0, 0, 0.45)',
         backdropFilter: 'blur(8px)',
         animation: 'fadeIn 0.2s ease-out',
@@ -57,7 +57,7 @@ export const Modal: React.FC<ModalProps> = ({
           boxShadow: '0 20px 40px rgba(0, 0, 0, 0.16)',
           overflow: 'hidden',
           animation: 'slideUpFade 0.25s var(--ease-smooth)',
-          maxHeight: '90vh',
+          maxHeight: '90dvh',
           display: 'flex',
           flexDirection: 'column',
         }}
@@ -78,9 +78,9 @@ export const Modal: React.FC<ModalProps> = ({
             <button
               onClick={onClose}
               style={{
-                width: '40px',
-                height: '40px',
-                minWidth: '40px',
+                width: '44px',
+                height: '44px',
+                minWidth: '44px',
                 flexShrink: 0,
                 borderRadius: '50%',
                 display: 'flex',
@@ -95,7 +95,7 @@ export const Modal: React.FC<ModalProps> = ({
             </button>
           </div>
         )}
-        <div style={{ padding: '24px', overflowY: 'auto' }}>{children}</div>
+        <div style={{ padding: '20px', overflowY: 'auto' }}>{children}</div>
       </div>
     </div>
   );
