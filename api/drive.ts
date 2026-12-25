@@ -343,6 +343,26 @@ export async function scrapeFolder(
   return { folderTitle, subfolders, photos };
 }
 
+/**
+ * Browse a Google Drive folder directly (Finder / Explorer mode):
+ * returns folderTitle, subfolders (sorted naturally), and direct photos WITHOUT throwing if photos === 0.
+ */
+export async function browseDriveFolder(
+  folderId: string,
+  apiKey?: string,
+): Promise<DriveScrapeResult> {
+  const res = await scrapeFolder(folderId, apiKey);
+  const sortedSubfolders = [...res.subfolders].sort((a, b) =>
+    a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
+  );
+  return {
+    folderTitle: res.folderTitle,
+    activeFolder: res.folderTitle,
+    subfolders: sortedSubfolders,
+    photos: res.photos,
+  };
+}
+
 export async function smartResolveDriveFolder(
   folderId: string,
   preferredSubfolderId?: string,
@@ -468,7 +488,7 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
-    const { folderId, subfolderId } = req.query || {};
+    const { folderId, subfolderId, mode } = req.query || {};
     if (!folderId || typeof folderId !== 'string' || !isValidDriveId(folderId)) {
       return res.status(400).json({
         success: false,
@@ -482,11 +502,14 @@ export default async function handler(req: any, res: any) {
       });
     }
 
-    const result = await smartResolveDriveFolder(
-      folderId,
-      typeof subfolderId === 'string' ? subfolderId : undefined,
-      process.env.GOOGLE_DRIVE_API_KEY
-    );
+    const result =
+      mode === 'browse'
+        ? await browseDriveFolder(folderId, process.env.GOOGLE_DRIVE_API_KEY)
+        : await smartResolveDriveFolder(
+            folderId,
+            typeof subfolderId === 'string' ? subfolderId : undefined,
+            process.env.GOOGLE_DRIVE_API_KEY
+          );
     return res.status(200).json({
       success: true,
       ...result,

@@ -96,6 +96,34 @@ export const detectDriveFolder = async (
 };
 
 /**
+ * Finder/Explorer mode: list subfolders and direct photos inside ANY public Google Drive folder
+ * without failing when a parent folder only contains nested subfolders.
+ */
+export const browseDriveFolderClient = async (folderId: string): Promise<SmartDriveFolderInfo> => {
+  const query = new URLSearchParams({ folderId, mode: 'browse' });
+  const accessToken = await getCurrentAccessToken();
+  const headers: Record<string, string> = {};
+  if (accessToken) {
+    headers.Authorization = `Bearer ${accessToken}`;
+  }
+
+  const res = await fetch(`/api/drive?${query.toString()}`, { headers });
+  const data = await res.json().catch(() => ({}));
+
+  if (!res.ok || !data.success) {
+    throw new Error(data.error || `Gagal membuka folder Google Drive (${res.status})`);
+  }
+
+  return {
+    folderTitle: data.folderTitle || 'Folder Drive',
+    activeFolder: data.activeFolder || data.folderTitle || 'Folder Drive',
+    subfolders: data.subfolders || [],
+    photos: data.photos || [],
+    totalFound: data.photos?.length || 0,
+  };
+};
+
+/**
  * Main photo loader for Drive folder.
  */
 export const getPhotosForDriveFolder = async (

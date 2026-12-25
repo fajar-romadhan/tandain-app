@@ -164,6 +164,52 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ownerId]);
 
+  // 2a. Auto-sync Dashboard realtime fallback (polling 15 detik + refresh instan saat balik ke tab browser)
+  // Menjamin jumlah love klien (mis. 5/30) & status ('Lagi milih' / 'Udah kirim') otomatis ter-update di Dashboard
+  // meski Supabase Realtime Publication belum diaktifkan.
+  const [lastDashboardSyncAt, setLastDashboardSyncAt] = useState<string | null>(null);
+  const [isSyncingDashboard, setIsSyncingDashboard] = useState(false);
+
+  const refreshOwnerProjectsNow = async (silent = true) => {
+    if (!ownerId) return;
+    if (!silent) setIsSyncingDashboard(true);
+    try {
+      const { projects: list } = await fetchOwnerProjects(ownerId);
+      if (list) {
+        setProjects(list);
+        saveCachedProjects(ownerId, list);
+        setLastDashboardSyncAt(new Date().toISOString());
+      }
+    } catch {
+      // ignore transient network error
+    } finally {
+      if (!silent) setIsSyncingDashboard(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!ownerId || currentView !== 'dashboard') return;
+    let cancelled = false;
+
+    const syncIfVisible = () => {
+      if (cancelled) return;
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      refreshOwnerProjectsNow(true);
+    };
+
+    const interval = setInterval(syncIfVisible, 15000);
+    window.addEventListener('focus', syncIfVisible);
+    document.addEventListener('visibilitychange', syncIfVisible);
+
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+      window.removeEventListener('focus', syncIfVisible);
+      document.removeEventListener('visibilitychange', syncIfVisible);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ownerId, currentView]);
+
   // 2b. Cross-tab real-time event bus (instant sync for multiple tabs on this device)
   useEffect(() => {
     return subscribeRealtime((event) => {
@@ -722,6 +768,9 @@ export function App() {
           onOpenLanding={handleOpenLanding}
           onOpenLogin={() => setIsAuthModalOpen(true)}
           onLogout={handleLogout}
+          onRefreshProjects={() => refreshOwnerProjectsNow(false)}
+          isRefreshing={isSyncingDashboard}
+          lastSyncedAt={lastDashboardSyncAt}
         />
       )}
 

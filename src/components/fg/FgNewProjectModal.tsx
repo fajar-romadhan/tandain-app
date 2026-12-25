@@ -12,15 +12,20 @@ import {
   Clock,
   Lock,
   Calendar,
+  FolderOpen,
+  Link2,
 } from 'lucide-react';
 import { Modal } from '../Modal';
 import { ModernDatePicker } from '../common/ModernDatePicker';
+import { DriveFolderBrowser } from './DriveFolderBrowser';
+import { copyTextSafely } from '../../utils/clipboard';
 import {
   extractDriveFolderId,
   getPhotosForDriveFolder,
   detectDriveFolder,
   type SmartDriveFolderInfo,
 } from '../../services/drive';
+import type { StudioRootDrive, WorkspaceFolder } from '../../services/workspaceFolders';
 import type { Project, StudioProfile, Photo } from '../../types';
 import type { CloudWriteResult } from '../../services/supabase';
 
@@ -49,8 +54,12 @@ const generateSecurePin = (digits = 6): string => {
 interface FgNewProjectModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onProjectCreated: (project: Project) => Promise<CloudWriteResult>;
+  onProjectCreated: (project: Project, assignedFolderId?: string | null) => Promise<CloudWriteResult>;
   studio?: StudioProfile;
+  rootDrive?: StudioRootDrive | null;
+  onSaveRootDrive?: (root: StudioRootDrive | null) => void;
+  workspaceFolders?: WorkspaceFolder[];
+  defaultWorkspaceFolderId?: string | null;
 }
 
 export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
@@ -58,7 +67,13 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
   onClose,
   onProjectCreated,
   studio,
+  rootDrive = null,
+  onSaveRootDrive,
+  workspaceFolders = [],
+  defaultWorkspaceFolderId = null,
 }) => {
+  const [sourceTab, setSourceTab] = useState<'explorer' | 'link'>(() => (rootDrive ? 'explorer' : 'link'));
+  const [assignedFolderId, setAssignedFolderId] = useState<string>(defaultWorkspaceFolderId || '');
   const [driveUrl, setDriveUrl] = useState('');
   const [clientName, setClientName] = useState('');
   const [studioName, setStudioName] = useState(studio?.studioName || '');
@@ -87,6 +102,15 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
       setStudioName(studio.studioName);
     }
   }, [studio?.whatsapp, studio?.studioName]);
+
+  useEffect(() => {
+    if (isOpen) {
+      setAssignedFolderId(defaultWorkspaceFolderId || '');
+      if (rootDrive && !driveUrl) {
+        setSourceTab('explorer');
+      }
+    }
+  }, [isOpen, defaultWorkspaceFolderId, rootDrive]);
 
   // Reset modal state when closed
   const handleModalClose = () => {
@@ -257,7 +281,7 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
         submissionHistory: [],
       };
 
-      const saveResult = await onProjectCreated(newProject);
+      const saveResult = await onProjectCreated(newProject, assignedFolderId || null);
       if (!saveResult.ok) {
         setErrorMsg(saveResult.error || 'Gagal menyimpan galeri ke server. Pastikan koneksi stabil dan Anda sudah login.');
         return;
@@ -279,19 +303,23 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
     return `Haii kak ${createdProject.clientName}! 🎉\nFoto-foto kamu udah siap nih~\n\nSilahkan Tandain foto favoritnya di sini yaa:\n${clientUrl}${pinLine}\n\nTinggal buka linknya, geser & tap ❤️ di foto yang kamu suka, terus kirim balik ke kita. Gampang banget langsung dari HP tanpa perlu download app! ✨\n\nKuota pilihan: *${createdProject.quota} foto* yaa!`;
   };
 
-  const handleCopyLink = () => {
+  const handleCopyLink = async () => {
     if (!clientUrl) return;
-    navigator.clipboard.writeText(clientUrl);
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2500);
+    const ok = await copyTextSafely(clientUrl);
+    if (ok) {
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2500);
+    }
   };
 
-  const handleCopyWaText = () => {
+  const handleCopyWaText = async () => {
     const text = getCasualWaText();
     if (!text) return;
-    navigator.clipboard.writeText(text);
-    setCopiedWaText(true);
-    setTimeout(() => setCopiedWaText(false), 2500);
+    const ok = await copyTextSafely(text);
+    if (ok) {
+      setCopiedWaText(true);
+      setTimeout(() => setCopiedWaText(false), 2500);
+    }
   };
 
   const handleOpenPreview = () => {
@@ -464,7 +492,84 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
            FORM STATE: CREATE NEW PROJECT
            ========================================================== */
         <form onSubmit={handleCreate}>
-          {/* Drive URL */}
+          {/* Mode Switcher: Jelajah Drive Studio (1-Klik) vs Tempel Link Manual */}
+          {onSaveRootDrive && (
+            <div
+              style={{
+                display: 'flex',
+                padding: '4px',
+                borderRadius: '12px',
+                backgroundColor: 'var(--bg)',
+                border: '1px solid var(--border)',
+                marginBottom: '14px',
+                gap: '4px',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setSourceTab('explorer')}
+                style={{
+                  flex: 1,
+                  height: '38px',
+                  borderRadius: '9px',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  backgroundColor: sourceTab === 'explorer' ? '#FFFFFF' : 'transparent',
+                  color: sourceTab === 'explorer' ? '#0071E3' : 'var(--text-secondary)',
+                  boxShadow: sourceTab === 'explorer' ? '0 1px 4px rgba(0,0,0,0.08)' : 'none',
+                }}
+              >
+                <FolderOpen size={15} /> Jelajah Drive Studio
+              </button>
+              <button
+                type="button"
+                onClick={() => setSourceTab('link')}
+                style={{
+                  flex: 1,
+                  height: '38px',
+                  borderRadius: '9px',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  backgroundColor: sourceTab === 'link' ? '#FFFFFF' : 'transparent',
+                  color: sourceTab === 'link' ? 'var(--text)' : 'var(--text-secondary)',
+                  boxShadow: sourceTab === 'link' ? '0 1px 4px rgba(0,0,0,0.08)' : 'none',
+                }}
+              >
+                <Link2 size={15} /> Tempel Link Manual
+              </button>
+            </div>
+          )}
+
+          {sourceTab === 'explorer' && onSaveRootDrive && (
+            <DriveFolderBrowser
+              rootDrive={rootDrive}
+              onSaveRootDrive={onSaveRootDrive}
+              onSelectFolderForProject={({ folderUrl, folderName, info }) => {
+                setDriveUrl(folderUrl);
+                setDetectedInfo(info);
+                setSelectedSubfolderId('');
+                setErrorMsg('');
+                if (!clientName.trim() && folderName) {
+                  const cleaned = folderName
+                    .replace(/^[0-9]+[.\-_\s]+/g, '')
+                    .replace(/\b\w/g, (c) => c.toUpperCase());
+                  setClientName(cleaned.trim());
+                }
+                setSourceTab('link');
+              }}
+            />
+          )}
+
+          {/* Drive URL (ditampilkan saat tab Link Manual ATAU sudah terpilih dari Explorer) */}
+          {(sourceTab === 'link' || Boolean(driveUrl)) && (
           <div style={{ marginBottom: '16px' }}>
             <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>
               Link Folder Google Drive (JPG)*
@@ -597,6 +702,7 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
               Pastikan akses folder Google Drive disetel ke "Siapa saja yang memiliki link".
             </p>
           </div>
+          )}
 
           {/* Client Name */}
           <div style={{ marginBottom: '16px' }}>
@@ -624,6 +730,37 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
               }}
             />
           </div>
+
+          {/* Optional Job Category Folder (Finder Workspace) */}
+          {workspaceFolders.length > 0 && (
+            <div style={{ marginBottom: '16px' }}>
+              <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>
+                Simpan ke Folder Kategori (Opsional)
+              </label>
+              <select
+                value={assignedFolderId}
+                onChange={(e) => setAssignedFolderId(e.target.value)}
+                style={{
+                  width: '100%',
+                  height: '46px',
+                  padding: '0 14px',
+                  borderRadius: '12px',
+                  border: '1px solid var(--border)',
+                  backgroundColor: 'var(--bg)',
+                  color: 'var(--text)',
+                  fontSize: '16px',
+                  outline: 'none',
+                }}
+              >
+                <option value="">📁 Tanpa Folder (Tampil di Semua Project)</option>
+                {workspaceFolders.map((fld) => (
+                  <option key={fld.id} value={fld.id}>
+                    {fld.emoji} {fld.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {/* Photographer / Vendor Studio Name for Watermark & Branding */}
           <div style={{ marginBottom: '16px' }}>

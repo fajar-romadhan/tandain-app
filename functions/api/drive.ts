@@ -1,4 +1,4 @@
-import { smartResolveDriveFolder, isValidDriveId } from '../../api/drive';
+import { smartResolveDriveFolder, browseDriveFolder, isValidDriveId } from '../../api/drive';
 
 interface CloudflareEnv {
   GOOGLE_DRIVE_API_KEY?: string;
@@ -112,6 +112,7 @@ export const onRequestGet = async (context: PagesContext): Promise<Response> => 
   const url = new URL(context.request.url);
   const folderId = (url.searchParams.get('folderId') || '').trim();
   const subfolderId = (url.searchParams.get('subfolderId') || '').trim() || undefined;
+  const mode = (url.searchParams.get('mode') || '').trim();
 
   if (!folderId || !isValidDriveId(folderId)) {
     return new Response(
@@ -140,11 +141,14 @@ export const onRequestGet = async (context: PagesContext): Promise<Response> => 
   }
 
   try {
-    const result = await smartResolveDriveFolder(
-      folderId,
-      subfolderId,
-      context.env?.GOOGLE_DRIVE_API_KEY,
-    );
+    const result =
+      mode === 'browse'
+        ? await browseDriveFolder(folderId, context.env?.GOOGLE_DRIVE_API_KEY)
+        : await smartResolveDriveFolder(
+            folderId,
+            subfolderId,
+            context.env?.GOOGLE_DRIVE_API_KEY,
+          );
     return new Response(JSON.stringify({ success: true, ...result }), {
       status: 200,
       headers: {

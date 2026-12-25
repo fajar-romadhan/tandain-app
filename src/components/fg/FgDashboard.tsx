@@ -17,13 +17,35 @@ import {
   HardDrive,
   Pencil,
   Trash2,
+  FolderPlus,
+  Folder,
+  FolderOpen,
+  RefreshCw,
+  LayoutGrid,
+  List,
+  ArrowUpDown,
 } from 'lucide-react';
 import { StatusBadge } from '../StatusBadge';
+import { Modal } from '../Modal';
 import { FgNewProjectModal } from './FgNewProjectModal';
 import { FgEditProjectModal } from './FgEditProjectModal';
 import { FgStudioSettings } from './FgStudioSettings';
 import { FgGuideModal } from './FgGuideModal';
 import { copyTextSafely } from '../../utils/clipboard';
+import {
+  loadWorkspaceState,
+  saveWorkspaceState,
+  createWorkspaceFolder,
+  renameWorkspaceFolder,
+  deleteWorkspaceFolder,
+  assignProjectToFolder,
+  setStudioRootDrive,
+  FOLDER_EMOJI_PRESETS,
+  FOLDER_COLOR_PRESETS,
+  type WorkspaceState,
+  type WorkspaceFolder,
+  type StudioRootDrive,
+} from '../../services/workspaceFolders';
 import type { Project, StudioProfile, AuthUser } from '../../types';
 import type { CloudWriteResult } from '../../services/supabase';
 
@@ -42,6 +64,9 @@ interface FgDashboardProps {
   onOpenLanding?: () => void;
   onOpenLogin?: () => void;
   onLogout?: () => void;
+  onRefreshProjects?: () => void;
+  isRefreshing?: boolean;
+  lastSyncedAt?: string | null;
 }
 
 export const FgDashboard: React.FC<FgDashboardProps> = ({
@@ -59,10 +84,29 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
   onOpenLanding,
   onOpenLogin,
   onLogout,
+  onRefreshProjects,
+  isRefreshing = false,
+  lastSyncedAt = null,
 }) => {
   const [activeTab, setActiveTab] = useState<'projects' | 'settings'>(defaultTab || 'projects');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState<'newest' | 'name' | 'progress'>('newest');
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
+
+  // Finder-style Workspace Folder State (per-owner localStorage)
+  const [workspace, setWorkspace] = useState<WorkspaceState>(() => loadWorkspaceState(user?.id));
+  const [activeFolderId, setActiveFolderId] = useState<'all' | 'unfiled' | string>('all');
+  const [draggedProjectId, setDraggedProjectId] = useState<string | null>(null);
+  const [dragOverFolderId, setDragOverFolderId] = useState<string | null>(null);
+
+  // Create / Rename Folder Modal State
+  const [folderModalMode, setFolderModalMode] = useState<'create' | 'rename' | null>(null);
+  const [editingFolder, setEditingFolder] = useState<WorkspaceFolder | null>(null);
+  const [folderNameInput, setFolderNameInput] = useState('');
+  const [folderEmojiInput, setFolderEmojiInput] = useState('📁');
+  const [folderColorInput, setFolderColorInput] = useState('#0071E3');
+
   const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [isGuideModalOpen, setIsGuideModalOpen] = useState(false);
@@ -83,6 +127,75 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
     }, 2600);
   };
 
+  // Reload workspace folders whenever logged-in user changes
+  useEffect(() => {
+    setWorkspace(loadWorkspaceState(user?.id));
+    setActiveFolderId('all');
+  }, [user?.id]);
+
+  const updateWorkspace = (updater: (prev: WorkspaceState) => WorkspaceState) => {
+    setWorkspace((prev) => {
+      const next = updater(prev);
+      saveWorkspaceState(user?.id, next);
+      return next;
+    });
+  };
+
+  const handleSaveRootDrive = (root: StudioRootDrive | null) => {
+    updateWorkspace((prev) => setStudioRootDrive(prev, root));
+    showToast(root ? `Folder Induk "${root.folderName}" terhubung!` : 'Folder Induk dilepas.');
+  };
+
+  const openCreateFolderModal = () => {
+    setFolderModalMode('create');
+    setEditingFolder(null);
+    setFolderNameInput('');
+    setFolderEmojiInput('📁');
+    setFolderColorInput('#0071E3');
+  };
+
+  const openRenameFolderModal = (fld: WorkspaceFolder) => {
+    setFolderModalMode('rename');
+    setEditingFolder(fld);
+    setFolderNameInput(fld.name);
+    setFolderEmojiInput(fld.emoji);
+    setFolderColorInput(fld.color);
+  };
+
+  const handleSaveFolderModal = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = folderNameInput.trim();
+    if (!clean) return;
+    if (folderModalMode === 'create') {
+      updateWorkspace((prev) => createWorkspaceFolder(prev, clean, folderEmojiInput, folderColorInput));
+      showToast(`Folder "${clean}" dibuat!`);
+    } else if (folderModalMode === 'rename' && editingFolder) {
+      updateWorkspace((prev) =>
+        renameWorkspaceFolder(prev, editingFolder.id, clean, folderEmojiInput, folderColorInput)
+      );
+      showToast(`Folder diubah menjadi "${clean}"!`);
+    }
+    setFolderModalMode(null);
+    setEditingFolder(null);
+  };
+
+  const handleDeleteFolder = (fld: WorkspaceFolder) => {
+    if (!confirm(`Hapus folder "${fld.name}"? Tenang, semua project di dalamnya TIDAK dihapus (hanya pindah ke "Semua Project").`)) {
+      return;
+    }
+    updateWorkspace((prev) => deleteWorkspaceFolder(prev, fld.id));
+    if (activeFolderId === fld.id) setActiveFolderId('all');
+    showToast(`Folder "${fld.name}" dihapus.`);
+  };
+
+  const handleMoveProjectToFolder = (projectId: string, folderId: string | null) => {
+    updateWorkspace((prev) => assignProjectToFolder(prev, projectId, folderId));
+    const targetName = folderId
+      ? workspace.folders.find((f) => f.id === folderId)?.name || 'Folder'
+      : 'Tanpa Folder';
+    showToast(`Project dipindahkan ke "${targetName}".`);
+  };
+
   const handleDismissGuideBanner = () => {
     setShowGuideBanner(false);
     try {
@@ -99,14 +212,43 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
     }
   }, [defaultTab]);
 
-  const filteredProjects = projects.filter((p) => {
-    if (filterStatus !== 'all' && p.status !== filterStatus) return false;
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
-      return p.clientName.toLowerCase().includes(q);
-    }
-    return true;
-  });
+  // Count per folder for Finder badges
+  const folderCounts = workspace.folders.reduce<Record<string, number>>((acc, fld) => {
+    acc[fld.id] = projects.filter((p) => workspace.projectFolderMap[p.id] === fld.id).length;
+    return acc;
+  }, {});
+  const unfiledCount = projects.filter((p) => !workspace.projectFolderMap[p.id]).length;
+  const activeCustomFolder =
+    activeFolderId !== 'all' && activeFolderId !== 'unfiled'
+      ? workspace.folders.find((f) => f.id === activeFolderId) || null
+      : null;
+
+  const filteredProjects = projects
+    .filter((p) => {
+      if (activeFolderId === 'unfiled' && workspace.projectFolderMap[p.id]) return false;
+      if (activeFolderId !== 'all' && activeFolderId !== 'unfiled') {
+        if (workspace.projectFolderMap[p.id] !== activeFolderId) return false;
+      }
+      if (filterStatus !== 'all' && p.status !== filterStatus) return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase().trim();
+        return p.clientName.toLowerCase().includes(q);
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      if (sortBy === 'name') {
+        return a.clientName.localeCompare(b.clientName, undefined, { numeric: true, sensitivity: 'base' });
+      }
+      if (sortBy === 'progress') {
+        return b.selectedFileNames.length - a.selectedFileNames.length;
+      }
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+
+  const formattedLastSync = lastSyncedAt
+    ? new Date(lastSyncedAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    : null;
 
   const handleCopyLink = async (p: Project, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -370,19 +512,276 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
           />
         ) : (
           <div>
-            {/* Search & Filter Bar */}
+            {/* ─── FINDER / FILE EXPLORER FOLDER BAR + LIVE SYNC STATUS ──────────── */}
+            <div
+              className="card-ios"
+              style={{
+                padding: '14px 16px',
+                marginBottom: '18px',
+                backgroundColor: '#FFFFFF',
+              }}
+            >
+              {/* Top row: Finder title + Live Sync indicator + Drive Induk + New Folder */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '10px',
+                  marginBottom: '12px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--text)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <FolderOpen size={16} color="#0071E3" /> Folder Job &amp; Kategori
+                  </span>
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      fontSize: '11.5px',
+                      fontWeight: 600,
+                      color: '#1F8A3B',
+                      backgroundColor: '#E6F6EA',
+                      padding: '3px 9px',
+                      borderRadius: '9999px',
+                    }}
+                    title="Pilihan love & status klien diperbarui otomatis tiap 15 detik + instan saat kembali ke tab ini"
+                  >
+                    <span className="status-dot-pulse" style={{ backgroundColor: '#22C55E' }} />
+                    Live Sync{formattedLastSync ? ` · ${formattedLastSync}` : ''}
+                  </span>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  {onRefreshProjects && (
+                    <button
+                      type="button"
+                      onClick={onRefreshProjects}
+                      disabled={isRefreshing}
+                      className="pill-btn pill-btn-secondary"
+                      style={{ height: '34px', fontSize: '12px', padding: '0 12px', gap: '5px' }}
+                      title="Perbarui jumlah love & status klien sekarang"
+                    >
+                      <RefreshCw size={13} className={isRefreshing ? 'animate-spin' : ''} />
+                      {isRefreshing ? 'Menyegarkan...' : 'Segarkan'}
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setIsNewProjectModalOpen(true)}
+                    className="pill-btn pill-btn-secondary"
+                    style={{
+                      height: '34px',
+                      fontSize: '12px',
+                      padding: '0 12px',
+                      gap: '5px',
+                      borderColor: workspace.rootDrive ? 'rgba(0, 113, 227, 0.35)' : undefined,
+                      color: workspace.rootDrive ? '#0071E3' : 'var(--text)',
+                    }}
+                    title="Jelajah 1 Folder Induk Google Drive Studio tanpa salin-tempel link"
+                  >
+                    <Folder size={13} />
+                    {workspace.rootDrive ? `Drive: ${workspace.rootDrive.folderName}` : 'Hubungkan Drive Induk'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={openCreateFolderModal}
+                    className="pill-btn pill-btn-blue"
+                    style={{ height: '34px', fontSize: '12px', padding: '0 12px', gap: '5px' }}
+                  >
+                    <FolderPlus size={14} /> Folder Baru
+                  </button>
+                </div>
+              </div>
+
+              {/* Finder Folder Shelf (Drag & Drop target on desktop + Tap on mobile) */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  overflowX: 'auto',
+                  paddingBottom: '4px',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setActiveFolderId('all')}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDragOverFolderId('all');
+                  }}
+                  onDragLeave={() => setDragOverFolderId(null)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDragOverFolderId(null);
+                    if (draggedProjectId) {
+                      handleMoveProjectToFolder(draggedProjectId, null);
+                      setDraggedProjectId(null);
+                    }
+                  }}
+                  style={{
+                    height: '38px',
+                    padding: '0 13px',
+                    borderRadius: '11px',
+                    fontSize: '12.5px',
+                    fontWeight: activeFolderId === 'all' ? 700 : 600,
+                    backgroundColor: activeFolderId === 'all' ? '#1D1D1F' : '#F5F5F7',
+                    color: activeFolderId === 'all' ? '#FFFFFF' : '#1D1D1F',
+                    border: dragOverFolderId === 'all' ? '2px dashed #0071E3' : '1px solid transparent',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    flexShrink: 0,
+                  }}
+                >
+                  <span>🗂️ Semua</span>
+                  <span style={{ opacity: 0.72, fontSize: '11.5px' }}>({projects.length})</span>
+                </button>
+
+                {workspace.folders.map((fld) => {
+                  const isActive = activeFolderId === fld.id;
+                  const isDropTarget = dragOverFolderId === fld.id;
+                  return (
+                    <button
+                      key={fld.id}
+                      type="button"
+                      onClick={() => setActiveFolderId(fld.id)}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setDragOverFolderId(fld.id);
+                      }}
+                      onDragLeave={() => setDragOverFolderId(null)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setDragOverFolderId(null);
+                        if (draggedProjectId) {
+                          handleMoveProjectToFolder(draggedProjectId, fld.id);
+                          setDraggedProjectId(null);
+                        }
+                      }}
+                      style={{
+                        height: '38px',
+                        padding: '0 13px',
+                        borderRadius: '11px',
+                        fontSize: '12.5px',
+                        fontWeight: isActive ? 700 : 600,
+                        backgroundColor: isActive ? fld.color : '#F5F5F7',
+                        color: isActive ? '#FFFFFF' : '#1D1D1F',
+                        border: isDropTarget
+                          ? `2px dashed ${fld.color}`
+                          : isActive
+                          ? `1px solid ${fld.color}`
+                          : '1px solid rgba(0,0,0,0.06)',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        flexShrink: 0,
+                        transition: 'all 0.15s ease',
+                      }}
+                    >
+                      <span>{fld.emoji}</span>
+                      <span>{fld.name}</span>
+                      <span style={{ opacity: isActive ? 0.85 : 0.6, fontSize: '11.5px' }}>
+                        ({folderCounts[fld.id] || 0})
+                      </span>
+                    </button>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  onClick={() => setActiveFolderId('unfiled')}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDragOverFolderId('unfiled');
+                  }}
+                  onDragLeave={() => setDragOverFolderId(null)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDragOverFolderId(null);
+                    if (draggedProjectId) {
+                      handleMoveProjectToFolder(draggedProjectId, null);
+                      setDraggedProjectId(null);
+                    }
+                  }}
+                  style={{
+                    height: '38px',
+                    padding: '0 13px',
+                    borderRadius: '11px',
+                    fontSize: '12.5px',
+                    fontWeight: activeFolderId === 'unfiled' ? 700 : 500,
+                    backgroundColor: activeFolderId === 'unfiled' ? '#1D1D1F' : '#FAFAFC',
+                    color: activeFolderId === 'unfiled' ? '#FFFFFF' : '#6E6E73',
+                    border: dragOverFolderId === 'unfiled' ? '2px dashed #0071E3' : '1px dashed rgba(0,0,0,0.14)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    flexShrink: 0,
+                  }}
+                >
+                  <span>Tanpa Folder</span>
+                  <span style={{ opacity: 0.7, fontSize: '11.5px' }}>({unfiledCount})</span>
+                </button>
+              </div>
+
+              {/* Active Folder Actions (Rename / Delete folder cleanly like Finder) */}
+              {activeCustomFolder && (
+                <div
+                  style={{
+                    marginTop: '10px',
+                    paddingTop: '10px',
+                    borderTop: '1px solid var(--border-light)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '8px',
+                  }}
+                >
+                  <span style={{ fontSize: '12.5px', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                    Isi Folder: <b style={{ color: 'var(--text)' }}>{activeCustomFolder.emoji} {activeCustomFolder.name}</b>
+                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <button
+                      type="button"
+                      onClick={() => openRenameFolderModal(activeCustomFolder)}
+                      className="pill-btn pill-btn-secondary"
+                      style={{ height: '32px', fontSize: '12px', padding: '0 12px', gap: '5px' }}
+                    >
+                      <Pencil size={12} /> Ganti Nama Folder
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteFolder(activeCustomFolder)}
+                      className="pill-btn pill-btn-ghost"
+                      style={{ height: '32px', fontSize: '12px', padding: '0 12px', gap: '5px', color: 'var(--heart)' }}
+                    >
+                      <Trash2 size={12} /> Hapus Folder
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Search, Status Filter, Sort & Grid/List Bar */}
             <div
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 flexWrap: 'wrap',
-                gap: '14px',
-                marginBottom: '20px',
+                gap: '12px',
+                marginBottom: '16px',
               }}
             >
               {/* Search */}
-              <div style={{ position: 'relative', flex: '1 1 260px', maxWidth: '360px' }}>
+              <div style={{ position: 'relative', flex: '1 1 220px', maxWidth: '340px' }}>
                 <Search
                   size={16}
                   style={{
@@ -412,7 +811,7 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
                 />
               </div>
 
-              {/* Status Chips */}
+              {/* Status Chips + Sort + View Mode */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                 {[
                   { id: 'all', label: 'Semua' },
@@ -425,9 +824,9 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
                     key={tab.id}
                     onClick={() => setFilterStatus(tab.id)}
                     style={{
-                      padding: '6px 14px',
+                      padding: '6px 13px',
                       borderRadius: '9999px',
-                      fontSize: '13px',
+                      fontSize: '12.5px',
                       fontWeight: filterStatus === tab.id ? 600 : 500,
                       backgroundColor: filterStatus === tab.id ? 'var(--text)' : 'var(--surface)',
                       color: filterStatus === tab.id ? '#FFFFFF' : 'var(--text-secondary)',
@@ -439,17 +838,91 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
                     {tab.label}
                   </button>
                 ))}
+
+                {/* Sort Select */}
+                <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+                  <ArrowUpDown size={13} style={{ position: 'absolute', left: '10px', color: 'var(--text-tertiary)', pointerEvents: 'none' }} />
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as 'newest' | 'name' | 'progress')}
+                    aria-label="Urutkan project"
+                    style={{
+                      height: '34px',
+                      paddingLeft: '28px',
+                      paddingRight: '10px',
+                      borderRadius: '9999px',
+                      border: '1px solid var(--border)',
+                      backgroundColor: 'var(--surface)',
+                      color: 'var(--text-secondary)',
+                      fontSize: '12.5px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <option value="newest">Terbaru</option>
+                    <option value="name">Nama A–Z</option>
+                    <option value="progress">Pilihan Terbanyak</option>
+                  </select>
+                </div>
+
+                {/* View Mode Toggle (List vs Grid Finder) */}
+                <div
+                  style={{
+                    display: 'inline-flex',
+                    backgroundColor: 'var(--surface)',
+                    border: '1px solid var(--border)',
+                    borderRadius: '9999px',
+                    padding: '2px',
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('list')}
+                    style={{
+                      width: '30px',
+                      height: '28px',
+                      borderRadius: '9999px',
+                      backgroundColor: viewMode === 'list' ? 'var(--text)' : 'transparent',
+                      color: viewMode === 'list' ? '#FFFFFF' : 'var(--text-secondary)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                    title="Tampilan Baris (List)"
+                    aria-label="Tampilan List"
+                  >
+                    <List size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('grid')}
+                    style={{
+                      width: '30px',
+                      height: '28px',
+                      borderRadius: '9999px',
+                      backgroundColor: viewMode === 'grid' ? 'var(--text)' : 'transparent',
+                      color: viewMode === 'grid' ? '#FFFFFF' : 'var(--text-secondary)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                    title="Tampilan Kotak Folder (Grid)"
+                    aria-label="Tampilan Grid"
+                  >
+                    <LayoutGrid size={14} />
+                  </button>
+                </div>
               </div>
             </div>
 
-            {/* Project List */}
+            {/* Project List / Grid */}
             {filteredProjects.length === 0 ? (
-              <div className="card-ios" style={{ textAlign: 'center', padding: '60px 20px' }}>
+              <div className="card-ios" style={{ textAlign: 'center', padding: '56px 20px' }}>
                 <p style={{ fontSize: '18px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '8px' }}>
-                  Belum ada project di kategori ini.
+                  Belum ada project di {activeCustomFolder ? `folder "${activeCustomFolder.name}"` : 'kategori ini'}.
                 </p>
                 <p style={{ fontSize: '14px', color: 'var(--text-tertiary)', marginBottom: '20px' }}>
-                  Buat project pertamamu dan bagikan link galeri ke klien dalam hitungan detik!
+                  Buat project baru di sini atau pindahkan project lain ke folder ini (bisa drag-and-drop di laptop atau pilih dari menu folder di kartu).
                 </p>
                 <button
                   onClick={() => setIsNewProjectModalOpen(true)}
@@ -459,31 +932,51 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
                 </button>
               </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div
+                style={
+                  viewMode === 'grid'
+                    ? {
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 300px), 1fr))',
+                        gap: '14px',
+                      }
+                    : { display: 'flex', flexDirection: 'column', gap: '12px' }
+                }
+              >
                 {filteredProjects.map((project) => {
                   const coverPhoto = project.photos[0];
                   const progressPercent = Math.min(100, (project.selectedFileNames.length / project.quota) * 100);
+                  const currentFolderId = workspace.projectFolderMap[project.id] || '';
+                  const currentFolder = workspace.folders.find((f) => f.id === currentFolderId);
 
                   return (
                     <div
                       key={project.id}
+                      draggable
+                      onDragStart={() => setDraggedProjectId(project.id)}
+                      onDragEnd={() => {
+                        setDraggedProjectId(null);
+                        setDragOverFolderId(null);
+                      }}
                       onClick={() => onSelectProject(project)}
                       className="card-ios"
                       style={{
-                        padding: '16px 20px',
+                        padding: '16px 18px',
                         display: 'flex',
-                        alignItems: 'center',
+                        flexDirection: viewMode === 'grid' ? 'column' : 'row',
+                        alignItems: viewMode === 'grid' ? 'stretch' : 'center',
                         justifyContent: 'space-between',
-                        flexWrap: 'wrap',
-                        gap: '16px',
+                        flexWrap: viewMode === 'grid' ? 'nowrap' : 'wrap',
+                        gap: '14px',
                         cursor: 'pointer',
+                        opacity: draggedProjectId === project.id ? 0.6 : 1,
                       }}
                     >
                       {/* Left: Thumbnail & Title */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '14px', minWidth: '240px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '14px', minWidth: viewMode === 'grid' ? 0 : '240px' }}>
                         {coverPhoto ? (
                           <img
-                            src={coverPhoto.url}
+                            src={coverPhoto.thumbnailUrl || coverPhoto.url}
                             alt=""
                             loading="lazy"
                             decoding="async"
@@ -492,6 +985,7 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
                               height: '56px',
                               borderRadius: '12px',
                               objectFit: 'cover',
+                              flexShrink: 0,
                             }}
                           />
                         ) : (
@@ -505,22 +999,65 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
                               alignItems: 'center',
                               justifyContent: 'center',
                               fontSize: '20px',
+                              flexShrink: 0,
                             }}
                           >
                             📁
                           </div>
                         )}
 
-                        <div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-                            <h3 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text)' }}>
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px', flexWrap: 'wrap' }}>
+                            <h3
+                              style={{
+                                fontSize: '16px',
+                                fontWeight: 700,
+                                color: 'var(--text)',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
                               {project.clientName}
                             </h3>
                             <StatusBadge status={project.status} />
                           </div>
-                          <p style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-                            {project.photos.length} total foto di Drive
-                          </p>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                            <p style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>
+                              {project.photos.length} foto di Drive
+                            </p>
+                            {/* Quick Move Folder Selector (1-Klik Pindah Folder di HP & Laptop) */}
+                            <select
+                              value={currentFolderId}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={(e) => {
+                                e.stopPropagation();
+                                handleMoveProjectToFolder(project.id, e.target.value || null);
+                              }}
+                              aria-label={`Folder kategori untuk ${project.clientName}`}
+                              style={{
+                                height: '26px',
+                                padding: '0 8px',
+                                borderRadius: '8px',
+                                border: currentFolder
+                                  ? `1px solid ${currentFolder.color}40`
+                                  : '1px solid var(--border)',
+                                backgroundColor: currentFolder ? `${currentFolder.color}12` : '#F5F5F7',
+                                color: currentFolder ? currentFolder.color : 'var(--text-secondary)',
+                                fontSize: '11.5px',
+                                fontWeight: 600,
+                                cursor: 'pointer',
+                                maxWidth: '150px',
+                              }}
+                            >
+                              <option value="">📁 Tanpa Folder</option>
+                              {workspace.folders.map((fld) => (
+                                <option key={fld.id} value={fld.id}>
+                                  {fld.emoji} {fld.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
                         </div>
                       </div>
 
@@ -662,13 +1199,131 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
         )}
       </main>
 
-      {/* New Project Modal */}
+      {/* New Project Modal (Terintegrasi Drive Studio Explorer + Folder Kategori) */}
       <FgNewProjectModal
         isOpen={isNewProjectModalOpen}
         onClose={() => setIsNewProjectModalOpen(false)}
-        onProjectCreated={onCreateProject}
+        onProjectCreated={async (project, assignedFolderId) => {
+          const res = await onCreateProject(project);
+          if (res.ok && assignedFolderId) {
+            updateWorkspace((prev) => assignProjectToFolder(prev, project.id, assignedFolderId));
+          }
+          return res;
+        }}
         studio={studio}
+        rootDrive={workspace.rootDrive}
+        onSaveRootDrive={handleSaveRootDrive}
+        workspaceFolders={workspace.folders}
+        defaultWorkspaceFolderId={activeCustomFolder ? activeCustomFolder.id : null}
       />
+
+      {/* Create / Rename Folder Modal (Finder Workspace) */}
+      <Modal
+        isOpen={folderModalMode !== null}
+        onClose={() => {
+          setFolderModalMode(null);
+          setEditingFolder(null);
+        }}
+        title={folderModalMode === 'rename' ? 'Ganti Nama Folder' : 'Buat Folder Kategori Baru'}
+        maxWidth="440px"
+      >
+        <form onSubmit={handleSaveFolderModal}>
+          <div style={{ marginBottom: '16px' }}>
+            <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>
+              Nama Folder*
+            </label>
+            <input
+              type="text"
+              required
+              autoFocus
+              maxLength={40}
+              value={folderNameInput}
+              onChange={(e) => setFolderNameInput(e.target.value)}
+              placeholder="Misal: Wedding 2026, Wisuda Kampus, Klien VIP"
+              style={{
+                width: '100%',
+                height: '46px',
+                padding: '0 14px',
+                borderRadius: '12px',
+                border: '1px solid var(--border)',
+                backgroundColor: 'var(--bg)',
+                fontSize: '16px',
+                outline: 'none',
+              }}
+            />
+          </div>
+
+          <div style={{ marginBottom: '16px' }}>
+            <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>
+              Pilih Ikon
+            </label>
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+              {FOLDER_EMOJI_PRESETS.map((em) => (
+                <button
+                  key={em}
+                  type="button"
+                  onClick={() => setFolderEmojiInput(em)}
+                  style={{
+                    width: '40px',
+                    height: '40px',
+                    borderRadius: '10px',
+                    fontSize: '18px',
+                    border: folderEmojiInput === em ? '2px solid var(--primary)' : '1px solid var(--border)',
+                    backgroundColor: folderEmojiInput === em ? 'rgba(0, 113, 227, 0.1)' : '#FFFFFF',
+                  }}
+                >
+                  {em}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div style={{ marginBottom: '20px' }}>
+            <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>
+              Warna Label Folder
+            </label>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              {FOLDER_COLOR_PRESETS.map((hex) => (
+                <button
+                  key={hex}
+                  type="button"
+                  onClick={() => setFolderColorInput(hex)}
+                  style={{
+                    width: '32px',
+                    height: '32px',
+                    borderRadius: '50%',
+                    backgroundColor: hex,
+                    border: folderColorInput === hex ? '3px solid #FFFFFF' : 'none',
+                    boxShadow: folderColorInput === hex ? `0 0 0 2px ${hex}` : 'none',
+                  }}
+                  aria-label={`Pilih warna ${hex}`}
+                />
+              ))}
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: '10px' }}>
+            <button
+              type="button"
+              onClick={() => {
+                setFolderModalMode(null);
+                setEditingFolder(null);
+              }}
+              className="pill-btn pill-btn-secondary"
+              style={{ flex: 1, height: '46px' }}
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              className="pill-btn pill-btn-primary"
+              style={{ flex: 1.4, height: '46px', fontWeight: 700 }}
+            >
+              {folderModalMode === 'rename' ? 'Simpan Nama' : 'Buat Folder'}
+            </button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Edit Project Modal (CRUD Update) */}
       {onUpdateProject && (
