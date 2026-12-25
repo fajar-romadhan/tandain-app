@@ -146,7 +146,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   padding: '0 12px',
                   whiteSpace: 'nowrap',
                 }}
-                title="Tempel daftar foto dari chat WA dan salin file RAW secara lokal (Gratis, 0-Install)"
+                title="Tempel daftar foto dari chat WA dan salin file RAW langsung di laptop (Gratis, tanpa install aplikasi)"
               >
                 <HardDrive size={14} />
                 Sortir RAW WA

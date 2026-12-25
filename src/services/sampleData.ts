@@ -124,20 +124,20 @@ export const SAMPLE_WEDDING_PHOTOS: Photo[] = [
   {
     id: 'wed-08',
     name: 'IMG_4827.JPG',
-    url: 'https://raw.githubusercontent.com/winanda150/pawiwahan-theme-1/main/Elemen/Photo%20Gallery/Foto1.webp',
-    aspectRatio: 1.5,
+    url: 'https://raw.githubusercontent.com/andikaputradev/wedding-invitation-nextjs/main/public/photos/galeri-2.jpg',
+    aspectRatio: 0.67,
   },
   {
     id: 'wed-09',
     name: 'IMG_4828.JPG',
-    url: 'https://raw.githubusercontent.com/winanda150/pawiwahan-theme-1/main/Elemen/Photo%20Gallery/Foto2.webp',
-    aspectRatio: 1.33,
+    url: 'https://raw.githubusercontent.com/andikaputradev/wedding-invitation-nextjs/main/public/photos/galeri-4.jpg',
+    aspectRatio: 0.67,
   },
   {
     id: 'wed-10',
     name: 'IMG_4829.JPG',
-    url: 'https://raw.githubusercontent.com/winanda150/pawiwahan-theme-1/main/Elemen/Photo%20Gallery/Foto3.webp',
-    aspectRatio: 0.75,
+    url: 'https://raw.githubusercontent.com/andikaputradev/wedding-invitation-nextjs/main/public/photos/cover1.jpg',
+    aspectRatio: 0.67,
   },
 ];
 

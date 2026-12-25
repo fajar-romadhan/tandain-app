@@ -210,7 +210,7 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
         resetResults();
         onClose();
       }}
-      title="Sortir & Salin RAW dari Teks WA (Gratis · 0-Install)"
+      title="Sortir & Salin RAW dari Chat WA (Gratis)"
       maxWidth="640px"
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -428,7 +428,7 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
                     style={{ width: '16px', height: '16px' }}
                   />
                   <span>
-                    Pisahkan otomatis ke subfolder <code>RAW/</code> dan <code>JPG/</code> saat menyalin (Auto-Split)
+                    Pisahkan otomatis ke folder <code>RAW/</code> dan <code>JPG/</code> saat menyalin
                   </span>
                 </label>
               )}
@@ -483,7 +483,7 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
                   <FolderOpen size={18} /> Pilih Folder Master ({parsed.tokens.length} target)
                 </button>
                 <p style={{ fontSize: '11.5px', color: 'var(--text-tertiary)', marginTop: '6px', textAlign: 'center' }}>
-                  Tip: Gunakan <b>Chrome atau Edge di laptop</b> untuk fitur salin langsung ke folder baru (lebih hemat RAM untuk 60–500+ RAW).
+                  Tip: Gunakan <b>Chrome atau Edge di laptop</b> untuk fitur salin langsung ke folder baru (lebih ringan dan cepat untuk 60–500+ RAW).
                 </p>
               </div>
             )}
@@ -545,7 +545,7 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
               )}
               {duplicateWarnings.length > 0 && (
                 <p style={{ fontSize: '12px', color: '#8A4B08', marginTop: '8px', lineHeight: 1.5 }}>
-                  ⚠️ Terdeteksi {duplicateWarnings.length} nomor dengan nama file kembar di subfolder berbeda — sistem akan menyalin semua dengan prefix nama subfolder agar tidak ada yang tertimpa.
+                  ⚠️ Ditemukan {duplicateWarnings.length} nomor foto dengan nama sama di folder berbeda — semuanya tetap disalin dan otomatis diberi nama folder di depannya agar tidak saling menimpa.
                 </p>
               )}
             </div>
@@ -566,7 +566,7 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
                       gap: '8px',
                     }}
                   >
-                    <FolderOutput size={18} /> Salin Langsung ke Folder Baru (Hemat RAM · Rekomendasi)
+                    <FolderOutput size={18} /> Salin Langsung ke Folder Baru (Paling Cepat · Disarankan)
                   </button>
                 )}
 
@@ -588,7 +588,7 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
 
                 {isLargeBatchForZip && (
                   <p style={{ fontSize: '12px', color: '#B25E00', margin: 0, lineHeight: 1.45 }}>
-                    ⚠️ Total ukuran file melebihi 500 MB. Untuk 60–100+ RAW, sangat disarankan memakai tombol <b>Salin Langsung ke Folder Baru</b> di Chrome/Edge agar browser tidak kehabisan RAM.
+                    ⚠️ Total ukuran foto di atas 500 MB. Untuk 60–100+ RAW, sebaiknya pakai tombol <b>Salin Langsung ke Folder Baru</b> di Chrome/Edge agar laptop tetap lancar dan tidak lemot.
                   </p>
                 )}
 

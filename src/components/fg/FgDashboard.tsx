@@ -299,7 +299,7 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
                       letterSpacing: '0.2px',
                     }}
                   >
-                    Workflow 5 Menit
+                    Cara Pakai (5 Menit)
                   </span>
                 </div>
                 <p style={{ margin: '3px 0 0 0', fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.4 }}>

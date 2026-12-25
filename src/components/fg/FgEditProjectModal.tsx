@@ -507,7 +507,7 @@ export const FgEditProjectModal: React.FC<FgEditProjectModalProps> = ({
           }}
         >
           <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, marginBottom: '6px' }}>
-            Link Folder Google Drive (Opsional: Sinkronkan Ulang Foto)
+            Link Folder Google Drive (Opsional: Cek Foto Baru)
           </label>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             <input
@@ -536,7 +536,7 @@ export const FgEditProjectModal: React.FC<FgEditProjectModalProps> = ({
               style={{ height: '42px', padding: '0 14px', fontSize: '12.5px', gap: '6px' }}
             >
               <RefreshCw size={14} className={isSyncingDrive ? 'animate-spin' : ''} />
-              {isSyncingDrive ? 'Memindai...' : 'Scan Ulang'}
+              {isSyncingDrive ? 'Memeriksa...' : 'Cek Foto Baru'}
             </button>
           </div>
           {resyncedPhotos && (

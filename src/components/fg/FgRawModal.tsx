@@ -211,19 +211,19 @@ export const FgRawModal: React.FC<FgRawModalProps> = ({
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontWeight: 800, color: '#B45309', marginBottom: '6px' }}>
-                  <AlertCircle size={16} /> Info Kompatibilitas Safari (Apple WebKit)
+                  <AlertCircle size={16} /> Catatan untuk Pengguna Browser Safari
                 </div>
                 <p style={{ margin: '0 0 8px 0', fontSize: '12px' }}>
-                  Apple Safari memiliki kebijakan privasi yang membatasi akses baca folder lokal otomatis (<i>File System Access API</i>).
+                  Browser Safari di Mac belum mendukung salin folder otomatis secara langsung. Gunakan Google Chrome / Edge, atau pilih cara alternatif di bawah.
                 </p>
                 <div style={{ backgroundColor: 'rgba(255, 255, 255, 0.75)', borderRadius: '10px', padding: '10px 12px', fontSize: '12px' }}>
-                  <p style={{ fontWeight: 800, margin: '0 0 5px 0', color: '#92400E' }}>💡 Rekomendasi Alur Fotografer di Mac:</p>
+                  <p style={{ fontWeight: 800, margin: '0 0 5px 0', color: '#92400E' }}>💡 Pilihan Praktis di Mac:</p>
                   <ul style={{ margin: 0, paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '5px' }}>
                     <li>
-                      <b>Google Chrome / Microsoft Edge di Mac (Paling Cepat):</b> Buka dashboard Tandain via Chrome/Edge untuk auto-match 1-klik tanpa kendala memori.
+                      <b>Buka lewat Google Chrome / Edge (Paling Cepat):</b> Buka Tandain di Chrome/Edge agar bisa langsung salin semua file RAW dengan 1 klik.
                     </li>
                     <li>
-                      <b>Salin Nama File / Export TXT:</b> Di dashboard, klik <b>"Salin Nama File"</b> atau <b>"Export TXT"</b>, lalu paste ke filter pencarian <b>Finder Mac (Cmd + F)</b> atau <b>Lightroom</b>.
+                      <b>Salin Nama File / Unduh Daftar TXT:</b> Klik <b>"Salin Nama File"</b> atau <b>"Export TXT"</b>, lalu tempel ke kolom pencarian <b>Finder Mac (Cmd + F)</b> atau <b>Lightroom</b>.
                     </li>
                   </ul>
                 </div>

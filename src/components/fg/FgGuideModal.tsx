@@ -11,13 +11,7 @@ import {
   Sparkles,
   Plus,
   HardDrive,
-  FolderOutput,
   MousePointer2,
-  Heart,
-  Lock,
-  Unlock,
-  Pencil,
-  MessageCircle,
   Clock,
 } from 'lucide-react';
 
@@ -31,9 +25,12 @@ interface FgGuideModalProps {
 interface LessonStep {
   label: string;
   caption: string;
-  cursorX: number; // % of stage width
-  cursorY: number; // % of stage height
+  image: string;
+  imageAlt: string;
+  cursorX: number; // % of real 16:9 screen width
+  cursorY: number; // % of real 16:9 screen height
   click?: boolean;
+  zoom?: number;
 }
 
 interface CourseLesson {
@@ -54,129 +51,343 @@ const COURSE_LESSONS: CourseLesson[] = [
   {
     id: 'create',
     number: '01',
-    title: 'Buat Project & Hubungkan Google Drive',
-    shortTitle: 'Buat Project',
+    title: 'Buat Galeri Baru & Hubungkan Google Drive',
+    shortTitle: 'Buat Galeri Baru',
     duration: '0:24',
     category: 'Dasar · Mulai Cepat',
     summary:
-      'Siapkan folder JPG preview di Google Drive (akses "Siapa saja yang memiliki link"), lalu tempel linknya di Tandain — daftar foto terbaca otomatis tanpa upload ulang.',
+      'Cukup siapkan folder foto JPG di Google Drive (akses "Siapa saja yang memiliki link"), lalu tempel linknya di Tandain — semua foto langsung terbaca otomatis tanpa perlu unggah ulang.',
     takeaways: [
-      'Export foto JPG preview ukuran 1–2 MB agar cepat dibuka klien di HP.',
-      'Tempel link folder Google Drive publik → Tandain otomatis membaca foto & subfolder.',
-      'Atur kuota pilihan, masa aktif (1–40 hari), dan PIN 6 digit (opsional).',
+      'Gunakan foto JPG ukuran ringan (~1–2 MB) agar klien cepat membuka galeri dari HP.',
+      'Tempel link folder Google Drive publik → seluruh foto & folder di dalamnya langsung terbaca.',
+      'Atur jatah pilihan foto klien, watermark nama studio, dan PIN 6 digit (jika perlu).',
     ],
     steps: [
-      { label: 'Klik + Project Baru', caption: 'Mulai dari Dashboard, klik tombol "+ Project Baru".', cursorX: 82, cursorY: 18, click: true },
-      { label: 'Tempel Link Drive', caption: 'Tempel link folder Google Drive publik (JPG).', cursorX: 48, cursorY: 41, click: true },
-      { label: 'Auto-Deteksi 248 Foto', caption: 'Sistem langsung membaca 248 foto & subfolder tanpa upload ulang.', cursorX: 42, cursorY: 58 },
-      { label: 'Atur Kuota & Simpan', caption: 'Isi kuota 50 foto lalu klik "Buat Project" — link klien langsung siap!', cursorX: 72, cursorY: 82, click: true },
+      {
+        label: 'Klik + Project Baru',
+        caption: 'Dari halaman utama, klik tombol merah "+ Project Baru" di pojok kanan atas.',
+        image: '/guide/dashboard.webp',
+        imageAlt: 'Tampilan Dashboard Tandain dengan tombol Project Baru',
+        cursorX: 87.5,
+        cursorY: 5.5,
+        click: true,
+        zoom: 1.08,
+      },
+      {
+        label: 'Tempel Link Drive',
+        caption: 'Tempel link folder Google Drive yang berisi foto JPG preview klien.',
+        image: '/guide/create.webp',
+        imageAlt: 'Formulir Buat Project Foto Baru kolom link Google Drive',
+        cursorX: 66,
+        cursorY: 25.5,
+        click: true,
+        zoom: 1.07,
+      },
+      {
+        label: 'Isi Nama & Watermark',
+        caption: 'Tulis nama klien atau acara, lalu centang Watermark bila ingin menandai foto preview.',
+        image: '/guide/create.webp',
+        imageAlt: 'Pengaturan nama klien dan watermark di formulir Buat Project',
+        cursorX: 38,
+        cursorY: 60.5,
+        click: true,
+        zoom: 1.06,
+      },
+      {
+        label: 'Cek Nomor WhatsApp',
+        caption: 'Pastikan nomor WhatsApp studio benar, isi kuota foto, lalu simpan — link galeri langsung siap kirim!',
+        image: '/guide/create.webp',
+        imageAlt: 'Kolom nomor WhatsApp studio tujuan konfirmasi klien',
+        cursorX: 46,
+        cursorY: 78.5,
+        click: true,
+        zoom: 1.06,
+      },
     ],
-    ctaLabel: 'Coba Buat Project Baru',
+    ctaLabel: 'Coba Buat Galeri Baru',
     ctaType: 'new_project',
   },
   {
-    id: 'crud',
+    id: 'manage',
     number: '02',
-    title: 'Edit, Perpanjang & Kelola Project (CRUD)',
-    shortTitle: 'Kelola & Edit',
+    title: 'Ubah, Perpanjang & Hapus Galeri',
+    shortTitle: 'Ubah & Kelola Galeri',
     duration: '0:20',
-    category: 'Manajemen Studio',
+    category: 'Pengelolaan Galeri',
     summary:
-      'Ubah nama klien, tambah kuota foto, perpanjang masa aktif galeri, ganti/hapus PIN, sinkronkan ulang foto baru di Drive, atau hapus proyek lama kapan saja.',
+      'Kapan saja Anda bisa mengganti nama klien, menambah jatah pilihan foto, memperpanjang masa aktif galeri, mengganti PIN, menambah foto baru dari Drive, atau menghapus galeri lama.',
     takeaways: [
-      'Klik ikon Edit (pensil) langsung di kartu proyek Dashboard atau halaman Detail.',
-      'Gunakan "Scan Ulang" jika Anda baru menambahkan foto susulan ke folder Drive.',
-      'Ganti atau hapus PIN kapan saja tanpa mengubah link galeri klien.',
+      'Klik ikon pensil (Edit) di kartu galeri untuk mengubah pengaturan kapan saja.',
+      'Klik "Cek Foto Baru" di bagian bawah jendela Edit jika Anda baru menambah foto ke folder Drive.',
+      'Link galeri yang sudah dikirim ke klien tetap sama walau kuota, masa aktif, atau PIN diubah.',
     ],
     steps: [
-      { label: 'Pilih Tombol Edit', caption: 'Klik ikon pensil (Edit) pada kartu proyek di Dashboard.', cursorX: 79, cursorY: 36, click: true },
-      { label: 'Ubah Kuota & PIN', caption: 'Sesuaikan kuota (mis. 50 → 70 foto) atau ganti PIN baru 6 digit.', cursorX: 46, cursorY: 52, click: true },
-      { label: 'Scan Ulang Drive', caption: 'Opsional: klik "Scan Ulang" bila ada foto baru ditambahkan ke Drive.', cursorX: 74, cursorY: 66, click: true },
-      { label: 'Simpan Perubahan', caption: 'Klik "Simpan Perubahan" — data langsung tersinkron ke cloud.', cursorX: 75, cursorY: 84, click: true },
+      {
+        label: 'Klik Ikon Edit',
+        caption: 'Di daftar galeri, klik ikon pensil (Edit) pada proyek yang ingin diubah — atau ikon tong sampah untuk menghapus.',
+        image: '/guide/dashboard.webp',
+        imageAlt: 'Daftar galeri Tandain dengan tombol Edit dan Hapus',
+        cursorX: 81.8,
+        cursorY: 56,
+        click: true,
+        zoom: 1.1,
+      },
+      {
+        label: 'Ubah Kuota & Status',
+        caption: 'Tambah jatah pilihan foto klien (misalnya dari 6 menjadi 20) atau ubah status galeri langsung dari sini.',
+        image: '/guide/edit.webp',
+        imageAlt: 'Jendela Edit Project mengatur kuota pilihan foto',
+        cursorX: 40,
+        cursorY: 49,
+        click: true,
+        zoom: 1.08,
+      },
+      {
+        label: 'Perpanjang Masa Aktif',
+        caption: 'Centang "Atur Ulang Masa Aktif Galeri" bila klien butuh tambahan waktu memilih (hingga 40 hari).',
+        image: '/guide/edit.webp',
+        imageAlt: 'Opsi perpanjang masa aktif galeri dan watermark',
+        cursorX: 44,
+        cursorY: 79.5,
+        click: true,
+        zoom: 1.08,
+      },
+      {
+        label: 'Atur atau Ganti PIN',
+        caption: 'Pilih "Ganti PIN Baru" atau "Hapus PIN", lalu klik "Simpan Perubahan" — data otomatis tersimpan.',
+        image: '/guide/edit.webp',
+        imageAlt: 'Pengaturan PIN galeri tetap, ganti, atau hapus',
+        cursorX: 50,
+        cursorY: 93,
+        click: true,
+        zoom: 1.08,
+      },
     ],
   },
   {
     id: 'client-mobile',
     number: '03',
-    title: 'Bagikan WA & Pengalaman Pilih di HP Klien',
-    shortTitle: 'Pilih di HP',
+    title: 'Kirim ke WhatsApp & Klien Pilih di HP',
+    shortTitle: 'Klien Pilih di HP',
     duration: '0:24',
     category: 'Pengalaman Klien',
     summary:
-      'Kirim link galeri via tombol WhatsApp santai. Klien tinggal buka di browser HP (tanpa instal aplikasi), geser foto, tap ❤️ sampai kuota pas, lalu kirim balik ke WA Anda.',
+      'Kirim link galeri langsung ke WhatsApp klien dengan satu klik. Klien cukup buka di HP (tanpa install aplikasi apa pun), tekan ikon ❤️ pada foto favorit, lalu kirim hasilnya kembali ke Anda.',
     takeaways: [
-      'Tombol "Buka WA" otomatis mengisi pesan santai + link galeri + info kuota.',
-      'Klien bisa pilih lewat tampilan Grid maupun Mode Swipe layar penuh di HP.',
-      'Kuota dijaga otomatis sehingga klien tidak bisa mengirim pilihan melebihi jatah.',
+      'Tombol hijau WhatsApp otomatis menyiapkan pesan sopan lengkap dengan link dan info kuota.',
+      'Klien bebas memilih lewat tampilan galeri biasa atau Mode Swipe layar penuh di HP.',
+      'Hitungan kuota dijaga otomatis sehingga klien tidak akan memilih melebihi jatah paket.',
     ],
     steps: [
-      { label: 'Kirim Link ke WA', caption: 'Klik tombol WhatsApp — pesan santai & link klien langsung terisi.', cursorX: 28, cursorY: 30, click: true },
-      { label: 'Klien Tap ❤️ di HP', caption: 'Klien membuka link di iPhone/Android dan menandai foto favoritnya.', cursorX: 66, cursorY: 46, click: true },
-      { label: 'Kuota Terpantau Live', caption: 'Bilah bawah menampilkan progres kuota (mis. 3/50 dipilih).', cursorX: 74, cursorY: 64, click: true },
-      { label: 'Kirim & Kunci Pilihan', caption: 'Klien klik "Kirim Pilihan" → notifikasi masuk ke WhatsApp & Dashboard.', cursorX: 70, cursorY: 83, click: true },
+      {
+        label: 'Kirim via WhatsApp',
+        caption: 'Klik tombol hijau WhatsApp pada kartu galeri — pesan ramah berisi link langsung terbuka di WA.',
+        image: '/guide/dashboard.webp',
+        imageAlt: 'Tombol bagikan WhatsApp di daftar galeri Tandain',
+        cursorX: 74.8,
+        cursorY: 42,
+        click: true,
+        zoom: 1.1,
+      },
+      {
+        label: 'Klien Tekan Ikon ❤️',
+        caption: 'Klien membuka link di HP lalu cukup tekan tombol hati ❤️ di pojok foto yang disukai.',
+        image: '/guide/client.webp',
+        imageAlt: 'Tampilan galeri klien memilih foto favorit dengan tombol hati',
+        cursorX: 46.8,
+        cursorY: 44,
+        click: true,
+        zoom: 1.06,
+      },
+      {
+        label: 'Tersedia Mode Swipe',
+        caption: 'Klien juga bisa klik "Mode Swipe" untuk melihat dan memilih foto satu per satu dalam layar penuh.',
+        image: '/guide/client.webp',
+        imageAlt: 'Tombol Mode Swipe pada galeri pilihan klien',
+        cursorX: 91.5,
+        cursorY: 6.5,
+        click: true,
+        zoom: 1.08,
+      },
+      {
+        label: 'Kirim Pilihan ke WA',
+        caption: 'Setelah selesai, klien klik "Cek & Kirim →" di bawah layar — hasil langsung masuk ke WhatsApp & daftar Anda.',
+        image: '/guide/client.webp',
+        imageAlt: 'Tombol Cek dan Kirim pilihan foto klien',
+        cursorX: 64.5,
+        cursorY: 91,
+        click: true,
+        zoom: 1.08,
+      },
     ],
   },
   {
     id: 'revision',
     number: '04',
-    title: 'Kontrol Revisi & Watermark Realtime',
+    title: 'Buka Revisi & Atur Watermark Seketika',
     shortTitle: 'Revisi & Watermark',
     duration: '0:20',
     category: 'Kontrol Fotografer',
     summary:
-      'Pilihan klien otomatis terkunci setelah dikirim agar aman saat Anda mengedit. Jika klien minta tukar foto, cukup klik "Buka Kunci" atau nyalakan/matikan Watermark secara realtime.',
+      'Begitu klien mengirim pilihan, galeri otomatis terkunci agar daftar foto tidak berubah saat Anda mulai mengedit. Jika klien ingin menukar foto, cukup buka kunci kapan saja.',
     takeaways: [
-      'Status berubah otomatis: Belum dibuka → Lagi milih → Udah kirim → Selesai.',
-      'Klik "Buka Kunci (Beri Revisi)" bila klien ingin mengganti pilihan foto.',
-      'Toggle Watermark ON/OFF langsung berlaku pada tampilan preview klien.',
+      'Status galeri berjalan otomatis: Belum dibuka → Lagi milih → Udah kirim → Selesai.',
+      'Klik "Buka Kunci (Beri Revisi)" bila klien minta ganti pilihan — tidak perlu buat link baru.',
+      'Tombol Watermark ON/OFF langsung mengubah tampilan foto di HP klien saat itu juga.',
     ],
     steps: [
-      { label: 'Status Udah Kirim', caption: 'Proyek terkunci otomatis saat klien selesai mengirim pilihannya.', cursorX: 30, cursorY: 28 },
-      { label: 'Toggle Watermark', caption: 'Klik kapsul Watermark ON/OFF untuk mengatur tanda bukti preview.', cursorX: 52, cursorY: 38, click: true },
-      { label: 'Klik Buka Kunci', caption: 'Klien minta tukar 2 foto? Klik "Buka Kunci (Beri Revisi)".', cursorX: 74, cursorY: 58, click: true },
-      { label: 'Galeri Terbuka Kembali', caption: 'Status kembali ke "Lagi milih" tanpa perlu membuat link baru.', cursorX: 40, cursorY: 76 },
+      {
+        label: 'Cek Status & Pilihan',
+        caption: 'Di halaman Detail Galeri, status "Udah kirim 🎉" menandakan pilihan klien sudah lengkap & terkunci aman.',
+        image: '/guide/detail.webp',
+        imageAlt: 'Halaman detail proyek menampilkan status Udah kirim',
+        cursorX: 19,
+        cursorY: 17,
+        zoom: 1.08,
+      },
+      {
+        label: 'Nyalakan/Matikan Watermark',
+        caption: 'Klik tombol biru "Watermark: Aktif" bila ingin menyalakan atau mematikan tanda nama studio pada foto preview.',
+        image: '/guide/detail.webp',
+        imageAlt: 'Tombol pengaturan Watermark di halaman detail proyek',
+        cursorX: 78.5,
+        cursorY: 44,
+        click: true,
+        zoom: 1.08,
+      },
+      {
+        label: 'Buka Kunci untuk Revisi',
+        caption: 'Klien ingin menukar beberapa foto? Klik "Buka Kunci (Beri Revisi)" agar klien bisa memilih ulang di link yang sama.',
+        image: '/guide/detail.webp',
+        imageAlt: 'Tombol Buka Kunci Beri Revisi di halaman detail proyek',
+        cursorX: 63.5,
+        cursorY: 44,
+        click: true,
+        zoom: 1.08,
+      },
+      {
+        label: 'Ubah Detail Kapan Saja',
+        caption: 'Butuh menambah kuota atau ganti PIN? Cukup klik tombol "Edit Project" di bagian atas halaman ini.',
+        image: '/guide/detail.webp',
+        imageAlt: 'Tombol Edit Project di bagian atas detail galeri',
+        cursorX: 55,
+        cursorY: 6.5,
+        click: true,
+        zoom: 1.08,
+      },
     ],
   },
   {
     id: 'raw-project',
     number: '05',
-    title: 'Salin 60–500+ RAW Otomatis dari Proyek',
-    shortTitle: 'Salin RAW Proyek',
+    title: 'Salin File RAW Pilihan Secara Otomatis',
+    shortTitle: 'Salin File RAW',
     duration: '0:24',
-    category: 'Workflow Editor',
+    category: 'Mempercepat Edit',
     summary:
-      'Tidak perlu mencari nomor foto satu per satu di harddisk! Tandain mencocokkan nama file pilihan klien dengan folder RAW kamera dan menyalinnya langsung secara lokal (hemat RAM).',
+      'Tidak perlu lagi mencari puluhan atau ratusan nomor foto satu per satu di harddisk. Tandain mencocokkan pilihan klien dengan folder RAW di laptop Anda lalu menyalinnya ke folder baru secara otomatis.',
     takeaways: [
-      'Di Chrome/Edge laptop: pilih "Salin Langsung ke Folder (Hemat RAM)" untuk 60–500+ RAW.',
-      'File asli tidak pernah dipindah/dihapus dan tidak pernah diunggah ke internet.',
-      'Nama file kembar lintas subfolder otomatis diberi prefix folder agar tidak tertimpa.',
+      'Di Google Chrome / Edge laptop: gunakan "Salin Langsung ke Folder" agar lancar walau 60–500+ file RAW.',
+      'File asli di SD Card / harddisk tetap aman (hanya disalin, tidak dihapus dan tidak diunggah ke internet).',
+      'Jika ada nama file sama di folder berbeda, semuanya tetap disalin tanpa saling menimpa.',
     ],
     steps: [
-      { label: 'Klik Ambil RAW', caption: 'Di Detail Proyek, klik tombol "Ambil RAW dari Laptop".', cursorX: 28, cursorY: 26, click: true },
-      { label: 'Pilih Folder SD/HDD', caption: 'Arahkan ke folder master RAW kamera (.CR3, .ARW, .NEF, .DNG).', cursorX: 50, cursorY: 48, click: true },
-      { label: 'Klik Salin Langsung', caption: 'Klik "Salin Langsung ke Folder (Hemat RAM)" agar kuat untuk 100+ RAW.', cursorX: 52, cursorY: 70, click: true },
-      { label: 'Folder RAW Siap Edit', caption: 'Folder baru TANDAIN_Klien tercipta di harddisk Anda — siap masuk editor!', cursorX: 62, cursorY: 84 },
+      {
+        label: 'Klik Ambil RAW',
+        caption: 'Di halaman Detail Galeri, klik tombol biru "Ambil RAW dari Laptop".',
+        image: '/guide/detail.webp',
+        imageAlt: 'Tombol Ambil RAW dari Laptop di detail galeri',
+        cursorX: 22,
+        cursorY: 44,
+        click: true,
+        zoom: 1.09,
+      },
+      {
+        label: 'Pahami 2 Langkah Mudah',
+        caption: 'Cukup pilih folder RAW di harddisk/SD Card Anda — semua proses berjalan langsung di laptop tanpa internet.',
+        image: '/guide/raw.webp',
+        imageAlt: 'Panduan 2 langkah jendela Ambil File RAW',
+        cursorX: 50,
+        cursorY: 34,
+        zoom: 1.05,
+      },
+      {
+        label: 'Pilih Folder RAW',
+        caption: 'Klik tombol biru "Pilih Folder RAW" lalu arahkan ke folder kamera (.CR3, .ARW, .NEF, .DNG).',
+        image: '/guide/raw.webp',
+        imageAlt: 'Tombol Pilih Folder RAW',
+        cursorX: 50,
+        cursorY: 69,
+        click: true,
+        zoom: 1.07,
+      },
+      {
+        label: 'Alternatif Safari / Mac',
+        caption: 'Pengguna Safari bisa memakai tombol alternatif di bawahnya, atau salin daftar nama file ke Lightroom/Finder.',
+        image: '/guide/raw.webp',
+        imageAlt: 'Tombol alternatif pilih folder untuk Safari dan Mac',
+        cursorX: 50,
+        cursorY: 78,
+        click: true,
+        zoom: 1.06,
+      },
     ],
   },
   {
     id: 'raw-wa',
     number: '06',
-    title: 'Sortir RAW dari Teks WA (Tanpa Bikin Galeri)',
+    title: 'Sortir RAW dari Chat WA (Tanpa Buat Galeri)',
     shortTitle: 'Sortir RAW WA',
     duration: '0:24',
     category: 'Bonus · Alat Bebas',
     summary:
-      'Punya klien lama yang kirim 60–100 nomor foto lewat chat WhatsApp? Pakai alat "Sortir RAW WA" langsung di browser — tempel teks chat mentah, langsung salin file RAW ke folder baru!',
+      'Klien sudah terlanjur mengirim daftar 60–100 nomor foto lewat chat WhatsApp? Pakai alat "Sortir RAW WA" — tempel langsung isi chat WA-nya, lalu salin semua file RAW yang cocok secara otomatis!',
     takeaways: [
-      'Bisa dipakai kapan saja dari Beranda atau Dashboard tanpa harus membuat proyek galeri.',
-      'Mendukung 4 digit terakhir (4821), rentang (4830-4834), dan membuang jam/tanggal WA otomatis.',
-      'Mendukung Auto-Split subfolder RAW/ dan JPG/ secara lokal (0-install, biaya Rp0).',
+      'Bisa dipakai kapan saja secara gratis, tanpa harus membuat galeri Tandain dulu.',
+      'Cukup tempel chat WA mentah: 4 digit terakhir (4821) maupun rentang (4830-4835) terbaca otomatis, tanggal/jam WA diabaikan.',
+      'Mendukung pemisahan folder RAW dan JPG otomatis langsung di laptop Anda.',
     ],
     steps: [
-      { label: 'Buka Sortir RAW WA', caption: 'Klik tombol "Sortir RAW WA" di bagian atas Dashboard atau Beranda.', cursorX: 30, cursorY: 20, click: true },
-      { label: 'Tempel Chat WA Klien', caption: 'Paste langsung chat WA berisi 60–100 nomor foto (termasuk rentang 4830-4834).', cursorX: 46, cursorY: 44, click: true },
-      { label: 'Parser Deteksi Otomatis', caption: '70 nomor foto bersih diekstrak otomatis — tanggal & jam WA diabaikan.', cursorX: 42, cursorY: 64 },
-      { label: 'Salin ke Folder Baru', caption: 'Pilih folder master → seluruh RAW yang cocok langsung tersalin otomatis!', cursorX: 66, cursorY: 82, click: true },
+      {
+        label: 'Buka Sortir RAW WA',
+        caption: 'Klik tombol hijau "Sortir RAW WA" di menu atas (tersedia juga di halaman depan tanpa login).',
+        image: '/guide/dashboard.webp',
+        imageAlt: 'Tombol Sortir RAW WA di bagian atas Dashboard',
+        cursorX: 43,
+        cursorY: 5.5,
+        click: true,
+        zoom: 1.1,
+      },
+      {
+        label: 'Tempel Chat WA Klien',
+        caption: 'Klik "Tempel" atau paste langsung pesan chat WhatsApp klien berisi daftar nomor foto.',
+        image: '/guide/raw-wa.webp',
+        imageAlt: 'Kolom tempel daftar nomor foto dari chat WhatsApp',
+        cursorX: 46,
+        cursorY: 48,
+        click: true,
+        zoom: 1.06,
+      },
+      {
+        label: 'Pilih Format Foto',
+        caption: 'Pilih apakah ingin mengambil file RAW Saja, JPG Saja, atau keduanya (RAW + JPG).',
+        image: '/guide/raw-wa.webp',
+        imageAlt: 'Pilihan format file RAW Saja, JPG Saja, atau RAW + JPG',
+        cursorX: 30.5,
+        cursorY: 77,
+        click: true,
+        zoom: 1.08,
+      },
+      {
+        label: 'Pilih Folder & Salin',
+        caption: 'Klik "Pilih Folder Master di Laptop" — seluruh foto yang cocok langsung tersalin rapi ke folder baru!',
+        image: '/guide/raw-wa.webp',
+        imageAlt: 'Tombol Pilih Folder Master di Laptop',
+        cursorX: 50,
+        cursorY: 92,
+        click: true,
+        zoom: 1.07,
+      },
     ],
     ctaLabel: 'Buka Alat Sortir RAW WA',
     ctaType: 'raw_tool',
@@ -184,7 +395,7 @@ const COURSE_LESSONS: CourseLesson[] = [
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────
-// INTERACTIVE ANIMATED "VIDEO" STAGE (Smooth Mouse Pointer + Live UI Mockup)
+// INTERACTIVE REAL-SCREENSHOT VIDEO PLAYER (Smooth Zoom + Animated Cursor)
 // ─────────────────────────────────────────────────────────────────────────────
 const LessonVideoStage: React.FC<{
   lesson: CourseLesson;
@@ -193,30 +404,31 @@ const LessonVideoStage: React.FC<{
 }> = ({ lesson, stepIndex, isPlaying }) => {
   const activeStep = lesson.steps[stepIndex] || lesson.steps[0];
 
+  // Clamp zoom origin slightly toward center so edges stay clean when zooming in
+  const originX = Math.max(15, Math.min(85, activeStep.cursorX));
+  const originY = Math.max(15, Math.min(85, activeStep.cursorY));
+  const scale = activeStep.zoom ?? 1.05;
+
   return (
     <div
       style={{
-        position: 'relative',
-        width: '100%',
-        aspectRatio: '16 / 9',
-        minHeight: '230px',
         borderRadius: '18px',
         overflow: 'hidden',
-        background: 'linear-gradient(145deg, #0F172A 0%, #1E293B 100%)',
-        border: '1px solid rgba(255, 255, 255, 0.12)',
-        boxShadow: '0 14px 36px rgba(15, 23, 42, 0.22)',
+        border: '1px solid #CBD5E1',
+        backgroundColor: '#0F172A',
+        boxShadow: '0 14px 36px rgba(15, 23, 42, 0.16)',
         userSelect: 'none',
       }}
     >
-      {/* Subtle macOS window chrome */}
+      {/* Window Top Bar */}
       <div
         style={{
-          height: '30px',
+          height: '32px',
           padding: '0 12px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          backgroundColor: 'rgba(255, 255, 255, 0.06)',
+          backgroundColor: '#1E293B',
           borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
         }}
       >
@@ -225,537 +437,137 @@ const LessonVideoStage: React.FC<{
           <span style={{ width: '9px', height: '9px', borderRadius: '50%', backgroundColor: '#FFBD2E' }} />
           <span style={{ width: '9px', height: '9px', borderRadius: '50%', backgroundColor: '#27C93F' }} />
         </div>
-        <span style={{ fontSize: '10.5px', fontWeight: 600, color: 'rgba(255,255,255,0.65)', letterSpacing: '0.2px' }}>
-          tandain-app · Simulasi Modul {lesson.number}
+        <span style={{ fontSize: '11px', fontWeight: 600, color: 'rgba(255,255,255,0.75)' }}>
+          Panduan Tandain · Materi {lesson.number}
         </span>
         <span
           style={{
             fontSize: '10px',
             fontWeight: 700,
-            padding: '2px 7px',
+            padding: '2px 8px',
             borderRadius: '999px',
             backgroundColor: isPlaying ? 'rgba(52, 199, 89, 0.2)' : 'rgba(255, 255, 255, 0.12)',
             color: isPlaying ? '#4ADE80' : '#CBD5E1',
           }}
         >
-          {isPlaying ? '● LIVE DEMO' : '❚❚ PAUSED'}
+          {isPlaying ? '● DIPUTAR' : '❚❚ JEDA'}
         </span>
       </div>
 
-      {/* Stage Body per Lesson */}
-      <div style={{ position: 'relative', height: 'calc(100% - 30px)', padding: '14px 16px' }}>
-        {/* LESSON 01: CREATE PROJECT */}
-        {lesson.id === 'create' && (
-          <div style={{ height: '100%', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ color: '#F8FAFC', fontWeight: 800, fontSize: '13px' }}>📸 Dashboard Studio</span>
-              <span
-                style={{
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  padding: '5px 11px',
-                  borderRadius: '999px',
-                  backgroundColor: stepIndex === 0 ? '#FF2D55' : 'rgba(255,45,85,0.28)',
-                  color: '#FFFFFF',
-                  transform: stepIndex === 0 ? 'scale(1.06)' : 'scale(1)',
-                  transition: 'all 0.35s ease',
-                }}
-              >
-                + Project Baru
-              </span>
-            </div>
-
-            <div
-              style={{
-                flex: 1,
-                borderRadius: '14px',
-                backgroundColor: '#FFFFFF',
-                padding: '12px 14px',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                opacity: stepIndex >= 1 ? 1 : 0.35,
-                transform: stepIndex >= 1 ? 'translateY(0)' : 'translateY(8px)',
-                transition: 'all 0.35s ease',
-              }}
-            >
-              <div>
-                <div style={{ fontSize: '10.5px', fontWeight: 700, color: '#64748B', marginBottom: '4px' }}>
-                  Link Folder Google Drive (Publik)
-                </div>
-                <div
-                  style={{
-                    height: '28px',
-                    borderRadius: '8px',
-                    border: stepIndex === 1 ? '2px solid #0071E3' : '1px solid #E2E8F0',
-                    backgroundColor: '#F8FAFC',
-                    padding: '0 10px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    fontSize: '11px',
-                    color: stepIndex >= 1 ? '#0F172A' : '#94A3B8',
-                    fontFamily: 'monospace',
-                  }}
-                >
-                  {stepIndex >= 1 ? 'https://drive.google.com/drive/folders/1AbC...XyZ' : 'Tempel link folder di sini...'}
-                </div>
-              </div>
-
-              <div
-                style={{
-                  padding: '7px 10px',
-                  borderRadius: '8px',
-                  backgroundColor: stepIndex >= 2 ? '#DCFCE7' : '#F1F5F9',
-                  color: stepIndex >= 2 ? '#166534' : '#64748B',
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  transition: 'all 0.35s ease',
-                }}
-              >
-                <span>{stepIndex >= 2 ? '✓ 248 Foto Terdeteksi (Subfolder: ORIGINAL)' : 'Menunggu link folder...'}</span>
-                {stepIndex >= 2 && <span style={{ fontSize: '10px' }}>Kuota: 50</span>}
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                <span
-                  style={{
-                    padding: '6px 14px',
-                    borderRadius: '999px',
-                    backgroundColor: stepIndex === 3 ? '#0071E3' : '#1E293B',
-                    color: '#FFFFFF',
-                    fontSize: '11px',
-                    fontWeight: 700,
-                    transform: stepIndex === 3 ? 'scale(1.06)' : 'scale(1)',
-                    transition: 'all 0.3s ease',
-                  }}
-                >
-                  {stepIndex === 3 ? '✓ Link Klien Siap!' : 'Buat Project'}
-                </span>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* LESSON 02: CRUD EDIT PROJECT */}
-        {lesson.id === 'crud' && (
-          <div style={{ height: '100%', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            <div
-              style={{
-                borderRadius: '12px',
-                backgroundColor: 'rgba(255,255,255,0.96)',
-                padding: '10px 12px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              <div>
-                <div style={{ fontSize: '12px', fontWeight: 800, color: '#0F172A' }}>Wedding Rina & Dimas</div>
-                <div style={{ fontSize: '10.5px', color: '#64748B' }}>248 foto · Kuota {stepIndex >= 1 ? '70' : '50'} · PIN Aktif</div>
-              </div>
-              <div style={{ display: 'flex', gap: '6px' }}>
-                <span
-                  style={{
-                    padding: '5px 10px',
-                    borderRadius: '8px',
-                    backgroundColor: stepIndex === 0 ? '#0071E3' : '#E2E8F0',
-                    color: stepIndex === 0 ? '#FFFFFF' : '#1E293B',
-                    fontSize: '10.5px',
-                    fontWeight: 700,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                  }}
-                >
-                  <Pencil size={11} /> Edit
-                </span>
-              </div>
-            </div>
-
-            <div
-              style={{
-                flex: 1,
-                borderRadius: '12px',
-                backgroundColor: '#FFFFFF',
-                padding: '10px 12px',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                opacity: stepIndex >= 1 ? 1 : 0.3,
-                transition: 'all 0.35s ease',
-              }}
-            >
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                <div style={{ padding: '6px 8px', borderRadius: '8px', border: stepIndex === 1 ? '2px solid #0071E3' : '1px solid #E2E8F0' }}>
-                  <div style={{ fontSize: '9.5px', color: '#64748B' }}>Kuota Foto</div>
-                  <div style={{ fontSize: '12px', fontWeight: 800, color: '#0F172A' }}>{stepIndex >= 1 ? '70 Foto' : '50 Foto'}</div>
-                </div>
-                <div style={{ padding: '6px 8px', borderRadius: '8px', border: stepIndex === 1 ? '2px solid #0071E3' : '1px solid #E2E8F0' }}>
-                  <div style={{ fontSize: '9.5px', color: '#64748B' }}>PIN Galeri</div>
-                  <div style={{ fontSize: '12px', fontWeight: 800, color: '#166534' }}>482910 (6 digit)</div>
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                <span
-                  style={{
-                    fontSize: '10.5px',
-                    fontWeight: 700,
-                    padding: '5px 10px',
-                    borderRadius: '8px',
-                    backgroundColor: stepIndex >= 2 ? '#DCFCE7' : '#F1F5F9',
-                    color: stepIndex >= 2 ? '#166534' : '#334155',
-                  }}
-                >
-                  {stepIndex >= 2 ? '✓ +12 Foto Baru Tersinkron' : '↻ Scan Ulang Drive'}
-                </span>
-                <span
-                  style={{
-                    fontSize: '11px',
-                    fontWeight: 700,
-                    padding: '6px 14px',
-                    borderRadius: '999px',
-                    backgroundColor: stepIndex === 3 ? '#16A34A' : '#0F172A',
-                    color: '#FFFFFF',
-                  }}
-                >
-                  {stepIndex === 3 ? '✓ Tersimpan!' : 'Simpan Perubahan'}
-                </span>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* LESSON 03: CLIENT MOBILE EXPERIENCE */}
-        {lesson.id === 'client-mobile' && (
-          <div style={{ height: '100%', display: 'grid', gridTemplateColumns: '1fr 1.15fr', gap: '12px', alignItems: 'center' }}>
-            <div style={{ backgroundColor: 'rgba(255,255,255,0.95)', borderRadius: '12px', padding: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <span style={{ fontSize: '11px', fontWeight: 800, color: '#0F172A' }}>Bagikan ke Klien</span>
-              <span
-                style={{
-                  fontSize: '10.5px',
-                  fontWeight: 700,
-                  padding: '7px 10px',
-                  borderRadius: '999px',
-                  backgroundColor: '#25D366',
-                  color: '#FFFFFF',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '5px',
-                  transform: stepIndex === 0 ? 'scale(1.06)' : 'scale(1)',
-                  transition: 'all 0.3s ease',
-                }}
-              >
-                <MessageCircle size={13} /> Buka WhatsApp
-              </span>
-              <div style={{ fontSize: '10px', color: '#475569', lineHeight: 1.4, backgroundColor: '#F8FAFC', padding: '6px', borderRadius: '8px' }}>
-                "Haii kak! Silahkan Tandain foto favoritnya di link ini yaa..."
-              </div>
-            </div>
-
-            {/* Phone Mockup */}
-            <div
-              style={{
-                height: '100%',
-                borderRadius: '18px',
-                backgroundColor: '#FFFFFF',
-                border: '3px solid #334155',
-                padding: '8px',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-              }}
-            >
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
-                {[0, 1, 2, 3].map((idx) => {
-                  const liked = (stepIndex >= 1 && idx <= 1) || (stepIndex >= 2 && idx === 2);
-                  return (
-                    <div
-                      key={idx}
-                      style={{
-                        height: '46px',
-                        borderRadius: '8px',
-                        background: idx % 2 === 0 ? 'linear-gradient(135deg,#FDE68A,#FCA5A5)' : 'linear-gradient(135deg,#BFDBFE,#C4B5FD)',
-                        position: 'relative',
-                        border: liked ? '2px solid #FF2D55' : '1px solid rgba(0,0,0,0.06)',
-                      }}
-                    >
-                      <span
-                        style={{
-                          position: 'absolute',
-                          right: '4px',
-                          bottom: '4px',
-                          width: '18px',
-                          height: '18px',
-                          borderRadius: '50%',
-                          backgroundColor: liked ? '#FF2D55' : 'rgba(255,255,255,0.85)',
-                          color: liked ? '#FFFFFF' : '#475569',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                      >
-                        <Heart size={10} fill={liked ? 'currentColor' : 'none'} />
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-              <div
-                style={{
-                  padding: '5px 8px',
-                  borderRadius: '999px',
-                  backgroundColor: stepIndex === 3 ? '#16A34A' : '#0F172A',
-                  color: '#FFFFFF',
-                  fontSize: '10px',
-                  fontWeight: 700,
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                }}
-              >
-                <span>{stepIndex >= 2 ? '3/50 Dipilih' : stepIndex >= 1 ? '2/50 Dipilih' : '0/50 Dipilih'}</span>
-                <span>{stepIndex === 3 ? '✓ Terkirim!' : 'Kirim →'}</span>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* LESSON 04: REVISION & WATERMARK */}
-        {lesson.id === 'revision' && (
-          <div style={{ height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', backgroundColor: '#FFFFFF', borderRadius: '14px', padding: '12px 14px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-              <span
-                style={{
-                  fontSize: '11px',
-                  fontWeight: 800,
-                  padding: '4px 10px',
-                  borderRadius: '999px',
-                  backgroundColor: stepIndex >= 3 ? '#DBEAFE' : '#FEF3C7',
-                  color: stepIndex >= 3 ? '#1D4ED8' : '#B45309',
-                }}
-              >
-                {stepIndex >= 3 ? '🔵 Lagi milih (Revisi Aktif)' : '🎉 Udah kirim (Terkunci)'}
-              </span>
-              <span
-                style={{
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  padding: '4px 10px',
-                  borderRadius: '999px',
-                  backgroundColor: stepIndex >= 1 ? 'rgba(0,113,227,0.14)' : '#F1F5F9',
-                  color: stepIndex >= 1 ? '#0071E3' : '#475569',
-                  border: stepIndex === 1 ? '2px solid #0071E3' : '1px solid transparent',
-                }}
-              >
-                🛡️ Watermark: {stepIndex >= 1 ? 'ON' : 'OFF'}
-              </span>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px', borderRadius: '12px', backgroundColor: '#F8FAFC', border: '1px solid #E2E8F0' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                {stepIndex >= 3 ? <Unlock size={18} color="#2563EB" /> : <Lock size={18} color="#D97706" />}
-                <div>
-                  <div style={{ fontSize: '12px', fontWeight: 800, color: '#0F172A' }}>
-                    {stepIndex >= 3 ? 'Galeri Klien Terbuka Kembali' : 'Pilihan Klien Terkunci Aman'}
-                  </div>
-                  <div style={{ fontSize: '10.5px', color: '#64748B' }}>
-                    {stepIndex >= 3 ? 'Klien bisa mengganti foto tanpa link baru.' : 'Klien tidak bisa mengubah pilihan saat Anda edit.'}
-                  </div>
-                </div>
-              </div>
-              <span
-                style={{
-                  fontSize: '10.5px',
-                  fontWeight: 700,
-                  padding: '6px 12px',
-                  borderRadius: '999px',
-                  backgroundColor: stepIndex === 2 ? '#D97706' : '#0F172A',
-                  color: '#FFFFFF',
-                }}
-              >
-                {stepIndex >= 3 ? 'Kunci Lagi' : 'Buka Kunci'}
-              </span>
-            </div>
-
-            <div style={{ fontSize: '10.5px', color: '#475569', textAlign: 'center' }}>
-              Perubahan status & watermark langsung terlihat di layar HP klien secara realtime.
-            </div>
-          </div>
-        )}
-
-        {/* LESSON 05: STREAMING RAW COPY FROM PROJECT */}
-        {lesson.id === 'raw-project' && (
-          <div style={{ height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', backgroundColor: '#FFFFFF', borderRadius: '14px', padding: '12px 14px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '12px', fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <HardDrive size={15} color="#0071E3" /> Ambil RAW Proyek (85 Foto)
-              </span>
-              <span style={{ fontSize: '10px', fontWeight: 700, color: '#166534', backgroundColor: '#DCFCE7', padding: '3px 8px', borderRadius: '999px' }}>
-                100% Lokal · Anti-Crash RAM
-              </span>
-            </div>
-
-            <div style={{ padding: '10px 12px', borderRadius: '10px', backgroundColor: '#F8FAFC', border: '1px solid #E2E8F0', fontSize: '11px' }}>
-              {stepIndex === 0 && <span style={{ color: '#475569' }}>Klik tombol "Ambil RAW dari Laptop" di halaman detail proyek...</span>}
-              {stepIndex === 1 && <span style={{ color: '#0071E3', fontWeight: 700 }}>📂 Memindai /Volumes/SD_CARD/100CANON (1.420 file .CR3)...</span>}
-              {stepIndex >= 2 && (
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: '#166534', marginBottom: '6px' }}>
-                    <span>✓ 85 file .CR3 cocok (3.4 GB)</span>
-                    <span>{stepIndex === 3 ? '85/85 Selesai' : 'Menyalin streaming...'}</span>
-                  </div>
-                  <div style={{ height: '7px', borderRadius: '999px', backgroundColor: '#E2E8F0', overflow: 'hidden' }}>
-                    <div style={{ width: stepIndex === 3 ? '100%' : '62%', height: '100%', backgroundColor: '#16A34A', transition: 'width 0.5s ease' }} />
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'center' }}>
-              <span
-                style={{
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  padding: '7px 14px',
-                  borderRadius: '10px',
-                  backgroundColor: stepIndex >= 2 ? '#16A34A' : '#0071E3',
-                  color: '#FFFFFF',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                }}
-              >
-                <FolderOutput size={14} />
-                {stepIndex === 3 ? '✓ Folder TANDAIN_Klien Siap Edit!' : 'Salin Langsung ke Folder (Hemat RAM)'}
-              </span>
-            </div>
-          </div>
-        )}
-
-        {/* LESSON 06: STANDALONE RAW FROM WA TEXT */}
-        {lesson.id === 'raw-wa' && (
-          <div style={{ height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', backgroundColor: '#FFFFFF', borderRadius: '14px', padding: '12px 14px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '12px', fontWeight: 800, color: '#0F172A' }}>Sortir RAW dari Teks WA</span>
-              <span style={{ fontSize: '10px', fontWeight: 700, color: '#0071E3', backgroundColor: '#EFF6FF', padding: '3px 8px', borderRadius: '999px' }}>
-                Gratis · 0-Install · Tanpa Login
-              </span>
-            </div>
-
-            <div
-              style={{
-                padding: '8px 10px',
-                borderRadius: '10px',
-                border: stepIndex === 1 ? '2px solid #0071E3' : '1px solid #E2E8F0',
-                backgroundColor: '#F8FAFC',
-                fontSize: '10.5px',
-                fontFamily: 'monospace',
-                color: '#334155',
-                lineHeight: 1.45,
-              }}
-            >
-              {stepIndex >= 1
-                ? '[14.20] Rina: 1. IMG_4821.JPG, 4830-4834, 5501-5560 (buat edit ya kak)'
-                : 'Tempel daftar 60–100+ nomor foto dari chat WA klien di sini...'}
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-              <span
-                style={{
-                  fontSize: '10.5px',
-                  fontWeight: 700,
-                  color: stepIndex >= 2 ? '#166534' : '#64748B',
-                  backgroundColor: stepIndex >= 2 ? '#DCFCE7' : '#F1F5F9',
-                  padding: '5px 10px',
-                  borderRadius: '8px',
-                }}
-              >
-                {stepIndex >= 2 ? '✓ 70 nomor terdeteksi (2 rentang diurai)' : 'Menunggu teks WA...'}
-              </span>
-              <span
-                style={{
-                  fontSize: '10.5px',
-                  fontWeight: 700,
-                  padding: '6px 12px',
-                  borderRadius: '999px',
-                  backgroundColor: stepIndex === 3 ? '#16A34A' : '#0071E3',
-                  color: '#FFFFFF',
-                }}
-              >
-                {stepIndex === 3 ? '✓ 70 RAW Tersalin!' : 'Salin ke Folder'}
-              </span>
-            </div>
-          </div>
-        )}
-
-        {/* ANIMATED MOUSE CURSOR + CLICK RIPPLE */}
+      {/* Real 16:9 Website Screenshot Viewport (NEVER covered by caption) */}
+      <div
+        style={{
+          position: 'relative',
+          width: '100%',
+          aspectRatio: '16 / 9',
+          overflow: 'hidden',
+          backgroundColor: '#F5F5F7',
+        }}
+      >
+        {/* Zooming wrapper holding both the REAL website screenshot & exact mouse pointer */}
         <div
           style={{
-            position: 'absolute',
-            left: `${activeStep.cursorX}%`,
-            top: `${activeStep.cursorY}%`,
-            transform: 'translate(-4px, -4px)',
-            transition: 'left 0.65s cubic-bezier(0.22, 1, 0.36, 1), top 0.65s cubic-bezier(0.22, 1, 0.36, 1)',
-            pointerEvents: 'none',
-            zIndex: 20,
+            position: 'relative',
+            width: '100%',
+            height: '100%',
+            transform: `scale(${scale})`,
+            transformOrigin: `${originX}% ${originY}%`,
+            transition: 'transform 0.75s cubic-bezier(0.22, 1, 0.36, 1), transform-origin 0.75s cubic-bezier(0.22, 1, 0.36, 1)',
           }}
         >
-          {activeStep.click && (
-            <span
-              key={`${lesson.id}-${stepIndex}`}
-              style={{
-                position: 'absolute',
-                left: '-10px',
-                top: '-10px',
-                width: '28px',
-                height: '28px',
-                borderRadius: '50%',
-                border: '2.5px solid #0071E3',
-                backgroundColor: 'rgba(0, 113, 227, 0.22)',
-                animation: 'scaleUp 0.4s ease-out forwards',
-              }}
-            />
-          )}
+          <img
+            src={activeStep.image}
+            alt={activeStep.imageAlt}
+            loading="eager"
+            decoding="async"
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              display: 'block',
+            }}
+          />
+
+          {/* Subtle target highlight halo on real UI button */}
           <div
             style={{
-              filter: 'drop-shadow(0 3px 6px rgba(0,0,0,0.45))',
-              color: '#0F172A',
+              position: 'absolute',
+              left: `${activeStep.cursorX}%`,
+              top: `${activeStep.cursorY}%`,
+              width: '54px',
+              height: '54px',
+              transform: 'translate(-50%, -50%)',
+              borderRadius: '50%',
+              background: 'radial-gradient(circle, rgba(0,113,227,0.28) 0%, rgba(0,113,227,0) 70%)',
+              transition: 'left 0.65s cubic-bezier(0.22, 1, 0.36, 1), top 0.65s cubic-bezier(0.22, 1, 0.36, 1)',
+              pointerEvents: 'none',
+            }}
+          />
+
+          {/* Animated Mouse Cursor + Click Ripple */}
+          <div
+            style={{
+              position: 'absolute',
+              left: `${activeStep.cursorX}%`,
+              top: `${activeStep.cursorY}%`,
+              transform: 'translate(-3px, -3px)',
+              transition: 'left 0.65s cubic-bezier(0.22, 1, 0.36, 1), top 0.65s cubic-bezier(0.22, 1, 0.36, 1)',
+              pointerEvents: 'none',
+              zIndex: 20,
             }}
           >
-            <MousePointer2 size={22} fill="#FFFFFF" stroke="#0F172A" strokeWidth={2.2} />
+            {activeStep.click && (
+              <span
+                key={`${lesson.id}-${stepIndex}`}
+                style={{
+                  position: 'absolute',
+                  left: '-14px',
+                  top: '-14px',
+                  width: '32px',
+                  height: '32px',
+                  borderRadius: '50%',
+                  border: '2.5px solid #0071E3',
+                  backgroundColor: 'rgba(0, 113, 227, 0.24)',
+                  animation: 'scaleUp 0.45s ease-out forwards',
+                }}
+              />
+            )}
+            <div style={{ filter: 'drop-shadow(0 3px 6px rgba(0,0,0,0.5))' }}>
+              <MousePointer2 size={24} fill="#FFFFFF" stroke="#0F172A" strokeWidth={2.2} />
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Bottom Subtitle / Caption Overlay */}
+      {/* Dedicated Non-Overlapping Caption Bar BELOW the Screenshot */}
       <div
         style={{
-          position: 'absolute',
-          left: '12px',
-          right: '12px',
-          bottom: '10px',
-          padding: '7px 12px',
-          borderRadius: '10px',
-          backgroundColor: 'rgba(15, 23, 42, 0.86)',
-          backdropFilter: 'blur(8px)',
+          padding: '10px 14px',
+          backgroundColor: '#0F172A',
+          borderTop: '1px solid rgba(255, 255, 255, 0.08)',
           color: '#F8FAFC',
-          fontSize: '12px',
-          fontWeight: 500,
+          fontSize: '12.5px',
+          lineHeight: 1.5,
           display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '10px',
-          zIndex: 15,
+          alignItems: 'flex-start',
+          gap: '8px',
         }}
       >
-        <span>
-          <strong style={{ color: '#38BDF8' }}>Langkah {stepIndex + 1}/{lesson.steps.length}:</strong> {activeStep.caption}
+        <span
+          style={{
+            flexShrink: 0,
+            fontSize: '11px',
+            fontWeight: 800,
+            padding: '2px 8px',
+            borderRadius: '999px',
+            backgroundColor: 'rgba(56, 189, 248, 0.16)',
+            color: '#38BDF8',
+            marginTop: '1px',
+          }}
+        >
+          Langkah {stepIndex + 1}/{lesson.steps.length}
         </span>
+        <span>{activeStep.caption}</span>
       </div>
     </div>
   );
@@ -784,13 +596,12 @@ export const FgGuideModal: React.FC<FgGuideModalProps> = ({
 
   const activeLesson = COURSE_LESSONS[activeLessonIdx] || COURSE_LESSONS[0];
 
-  // Auto-advance animation steps when playing
+  // Auto-advance video steps when playing
   useEffect(() => {
     if (!isOpen || !isPlaying) return;
     const timer = setInterval(() => {
       setStepIndex((prev) => {
         if (prev + 1 >= activeLesson.steps.length) {
-          // Mark lesson as watched when reaching the last frame
           setCompletedIds((done) => {
             if (done.includes(activeLesson.id)) return done;
             const next = [...done, activeLesson.id];
@@ -803,11 +614,10 @@ export const FgGuideModal: React.FC<FgGuideModalProps> = ({
         }
         return prev + 1;
       });
-    }, 2400);
+    }, 2800);
     return () => clearInterval(timer);
   }, [isOpen, isPlaying, activeLesson]);
 
-  // Reset step when switching lesson
   const selectLesson = (idx: number) => {
     setActiveLessonIdx(idx);
     setStepIndex(0);
@@ -840,9 +650,9 @@ export const FgGuideModal: React.FC<FgGuideModalProps> = ({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: '14px',
-        paddingTop: 'calc(14px + env(safe-area-inset-top))',
-        paddingBottom: 'calc(14px + env(safe-area-inset-bottom))',
+        padding: '12px',
+        paddingTop: 'calc(12px + env(safe-area-inset-top))',
+        paddingBottom: 'calc(12px + env(safe-area-inset-bottom))',
       }}
       onClick={onClose}
     >
@@ -850,7 +660,7 @@ export const FgGuideModal: React.FC<FgGuideModalProps> = ({
         onClick={(e) => e.stopPropagation()}
         style={{
           width: '100%',
-          maxWidth: '960px',
+          maxWidth: '1040px',
           maxHeight: '92vh',
           backgroundColor: 'var(--surface)',
           borderRadius: '24px',
@@ -865,7 +675,7 @@ export const FgGuideModal: React.FC<FgGuideModalProps> = ({
         {/* TOP COURSE HEADER */}
         <div
           style={{
-            padding: '16px 20px',
+            padding: '14px 18px',
             borderBottom: '1px solid var(--border-light)',
             display: 'flex',
             alignItems: 'center',
@@ -874,7 +684,7 @@ export const FgGuideModal: React.FC<FgGuideModalProps> = ({
             flexWrap: 'wrap',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
             <div
               style={{
                 width: '40px',
@@ -890,23 +700,22 @@ export const FgGuideModal: React.FC<FgGuideModalProps> = ({
             >
               <BookOpen size={20} />
             </div>
-            <div>
-              <h2 style={{ fontSize: '17px', fontWeight: 800, color: 'var(--text)', margin: 0 }}>
-                Tandain Academy · Panduan Interaktif Fotografer
+            <div style={{ minWidth: 0 }}>
+              <h2 style={{ fontSize: '16.5px', fontWeight: 800, color: 'var(--text)', margin: 0, lineHeight: 1.25 }}>
+                Panduan Lengkap Tandain
               </h2>
               <p style={{ fontSize: '12px', color: 'var(--text-secondary)', margin: '2px 0 0' }}>
-                {COURSE_LESSONS.length} modul singkat dengan simulasi video gerak kursor — kuasai dalam 3 menit
+                {COURSE_LESSONS.length} langkah visual pakai tampilan asli Tandain — mudah dipahami dalam 3 menit
               </p>
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            {/* Course progress pill */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 12px', borderRadius: '999px', backgroundColor: 'var(--surface-sunken)' }}>
               <span style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text)' }}>
                 {completedIds.length}/{COURSE_LESSONS.length} Selesai
               </span>
-              <div style={{ width: '54px', height: '6px', borderRadius: '999px', backgroundColor: '#E2E8F0', overflow: 'hidden' }}>
+              <div style={{ width: '50px', height: '6px', borderRadius: '999px', backgroundColor: '#E2E8F0', overflow: 'hidden' }}>
                 <div style={{ width: `${completionPct}%`, height: '100%', backgroundColor: '#22C55E', transition: 'width 0.3s ease' }} />
               </div>
             </div>
@@ -916,8 +725,10 @@ export const FgGuideModal: React.FC<FgGuideModalProps> = ({
               onClick={onClose}
               aria-label="Tutup panduan"
               style={{
-                width: '36px',
-                height: '36px',
+                width: '40px',
+                height: '40px',
+                minWidth: '40px',
+                flexShrink: 0,
                 borderRadius: '50%',
                 backgroundColor: 'var(--surface-sunken)',
                 color: 'var(--text-secondary)',
@@ -931,29 +742,31 @@ export const FgGuideModal: React.FC<FgGuideModalProps> = ({
           </div>
         </div>
 
-        {/* COURSE BODY: RESPONSIVE SIDEBAR + VIDEO PLAYER */}
+        {/* COURSE BODY: RESPONSIVE SIDEBAR + LARGE REAL-SCREENSHOT PLAYER */}
         <div
           style={{
             flex: 1,
             overflowY: 'auto',
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
-            gap: '0',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'stretch',
           }}
         >
           {/* LEFT: CURRICULUM / MODULE LIST */}
           <div
             style={{
-              padding: '16px',
+              flex: '1 1 250px',
+              maxWidth: '100%',
+              padding: '14px',
               borderRight: '1px solid var(--border-light)',
               borderBottom: '1px solid var(--border-light)',
               backgroundColor: 'var(--surface-subtle)',
               display: 'flex',
               flexDirection: 'column',
-              gap: '8px',
+              gap: '6px',
             }}
           >
-            <div style={{ fontSize: '11px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.6px', color: 'var(--text-tertiary)', padding: '0 4px 4px' }}>
+            <div style={{ fontSize: '11px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.6px', color: 'var(--text-tertiary)', padding: '2px 4px 6px' }}>
               Daftar Materi ({COURSE_LESSONS.length} Modul)
             </div>
 
@@ -968,7 +781,7 @@ export const FgGuideModal: React.FC<FgGuideModalProps> = ({
                   style={{
                     width: '100%',
                     textAlign: 'left',
-                    padding: '11px 12px',
+                    padding: '10px 11px',
                     borderRadius: '14px',
                     border: isActive ? '1.5px solid #0071E3' : '1px solid transparent',
                     backgroundColor: isActive ? '#FFFFFF' : 'transparent',
@@ -1002,7 +815,7 @@ export const FgGuideModal: React.FC<FgGuideModalProps> = ({
                     <div style={{ fontSize: '13px', fontWeight: isActive ? 800 : 600, color: 'var(--text)', lineHeight: 1.35 }}>
                       {lesson.shortTitle}
                     </div>
-                    <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
                       <span>{lesson.category}</span>
                       <span>·</span>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
@@ -1015,8 +828,8 @@ export const FgGuideModal: React.FC<FgGuideModalProps> = ({
             })}
           </div>
 
-          {/* RIGHT: INTERACTIVE VIDEO PLAYER + LESSON NOTES */}
-          <div style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: '14px', gridColumn: 'span 1' }}>
+          {/* RIGHT: LARGE INTERACTIVE REAL-ASSET VIDEO PLAYER + LESSON NOTES */}
+          <div style={{ flex: '999 1 540px', minWidth: 0, padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
             {/* Category & Title */}
             <div>
               <span
@@ -1029,7 +842,7 @@ export const FgGuideModal: React.FC<FgGuideModalProps> = ({
                   borderRadius: '999px',
                 }}
               >
-                Modul {activeLesson.number} · {activeLesson.category}
+                Materi {activeLesson.number} · {activeLesson.category}
               </span>
               <h3 style={{ fontSize: '18px', fontWeight: 800, color: 'var(--text)', margin: '8px 0 4px' }}>
                 {activeLesson.title}
@@ -1039,7 +852,7 @@ export const FgGuideModal: React.FC<FgGuideModalProps> = ({
               </p>
             </div>
 
-            {/* Interactive Mouse-Motion Video Player */}
+            {/* Interactive Real-Asset Mouse-Motion Video Player */}
             <LessonVideoStage lesson={activeLesson} stepIndex={stepIndex} isPlaying={isPlaying} />
 
             {/* Video Player Controls & Step Timeline */}
@@ -1060,7 +873,7 @@ export const FgGuideModal: React.FC<FgGuideModalProps> = ({
                     type="button"
                     onClick={() => setIsPlaying((p) => !p)}
                     className="pill-btn pill-btn-primary"
-                    style={{ height: '32px', padding: '0 12px', fontSize: '12px', gap: '5px' }}
+                    style={{ height: '36px', padding: '0 14px', fontSize: '12.5px', gap: '5px' }}
                   >
                     {isPlaying ? <Pause size={13} /> : <Play size={13} />}
                     {isPlaying ? 'Jeda' : 'Putar'}
@@ -1072,7 +885,7 @@ export const FgGuideModal: React.FC<FgGuideModalProps> = ({
                       setIsPlaying(true);
                     }}
                     className="pill-btn pill-btn-secondary"
-                    style={{ height: '32px', padding: '0 10px', fontSize: '12px', gap: '5px' }}
+                    style={{ height: '36px', padding: '0 12px', fontSize: '12.5px', gap: '5px' }}
                   >
                     <RotateCcw size={13} /> Ulang
                   </button>
@@ -1083,9 +896,9 @@ export const FgGuideModal: React.FC<FgGuideModalProps> = ({
                   onClick={() => toggleLessonDone(activeLesson.id)}
                   className="pill-btn pill-btn-ghost"
                   style={{
-                    height: '32px',
-                    padding: '0 10px',
-                    fontSize: '12px',
+                    height: '36px',
+                    padding: '0 12px',
+                    fontSize: '12.5px',
                     gap: '5px',
                     color: completedIds.includes(activeLesson.id) ? '#16A34A' : 'var(--text-secondary)',
                     fontWeight: 700,
@@ -1097,7 +910,7 @@ export const FgGuideModal: React.FC<FgGuideModalProps> = ({
               </div>
 
               {/* Clickable Chapter Steps */}
-              <div style={{ display: 'grid', gridTemplateColumns: `repeat(${activeLesson.steps.length}, 1fr)`, gap: '6px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fit, minmax(120px, 1fr))`, gap: '6px' }}>
                 {activeLesson.steps.map((st, idx) => (
                   <button
                     key={st.label}
@@ -1107,11 +920,11 @@ export const FgGuideModal: React.FC<FgGuideModalProps> = ({
                       setIsPlaying(false);
                     }}
                     style={{
-                      padding: '6px 6px',
-                      borderRadius: '8px',
+                      padding: '8px 8px',
+                      borderRadius: '10px',
                       border: idx === stepIndex ? '1.5px solid #0071E3' : '1px solid transparent',
                       backgroundColor: idx === stepIndex ? '#FFFFFF' : 'rgba(0,0,0,0.03)',
-                      fontSize: '10.5px',
+                      fontSize: '11.5px',
                       fontWeight: idx === stepIndex ? 700 : 500,
                       color: idx === stepIndex ? '#0071E3' : 'var(--text-secondary)',
                       cursor: 'pointer',
@@ -1130,8 +943,8 @@ export const FgGuideModal: React.FC<FgGuideModalProps> = ({
 
             {/* Key Takeaways */}
             <div style={{ padding: '12px 14px', borderRadius: '14px', border: '1px solid var(--border-light)', backgroundColor: '#FFFFFF' }}>
-              <div style={{ fontSize: '12px', fontWeight: 800, color: 'var(--text)', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <Sparkles size={14} color="#0071E3" /> Poin Penting Modul Ini:
+              <div style={{ fontSize: '12.5px', fontWeight: 800, color: 'var(--text)', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Sparkles size={14} color="#0071E3" /> Poin Penting Materi Ini:
               </div>
               <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '12.5px', color: 'var(--text-secondary)', lineHeight: 1.65 }}>
                 {activeLesson.takeaways.map((item) => (
@@ -1149,7 +962,7 @@ export const FgGuideModal: React.FC<FgGuideModalProps> = ({
                   onOpenNewProject();
                 }}
                 className="pill-btn pill-btn-heart"
-                style={{ height: '42px', fontSize: '13.5px', fontWeight: 700, justifyContent: 'center', gap: '6px' }}
+                style={{ height: '44px', fontSize: '13.5px', fontWeight: 700, justifyContent: 'center', gap: '6px' }}
               >
                 <Plus size={16} /> {activeLesson.ctaLabel}
               </button>
@@ -1162,7 +975,7 @@ export const FgGuideModal: React.FC<FgGuideModalProps> = ({
                   onOpenRawTool();
                 }}
                 className="pill-btn pill-btn-primary"
-                style={{ height: '42px', fontSize: '13.5px', fontWeight: 700, justifyContent: 'center', gap: '6px' }}
+                style={{ height: '44px', fontSize: '13.5px', fontWeight: 700, justifyContent: 'center', gap: '6px' }}
               >
                 <HardDrive size={16} /> {activeLesson.ctaLabel}
               </button>
@@ -1173,7 +986,7 @@ export const FgGuideModal: React.FC<FgGuideModalProps> = ({
         {/* FOOTER NAVIGATION */}
         <div
           style={{
-            padding: '12px 20px',
+            padding: '12px 18px',
             borderTop: '1px solid var(--border-light)',
             backgroundColor: 'var(--surface-subtle)',
             display: 'flex',
@@ -1188,9 +1001,9 @@ export const FgGuideModal: React.FC<FgGuideModalProps> = ({
             disabled={activeLessonIdx === 0}
             onClick={() => selectLesson(Math.max(0, activeLessonIdx - 1))}
             className="pill-btn pill-btn-secondary"
-            style={{ height: '38px', padding: '0 14px', fontSize: '13px', gap: '5px', opacity: activeLessonIdx === 0 ? 0.45 : 1 }}
+            style={{ height: '40px', padding: '0 14px', fontSize: '13px', gap: '5px', opacity: activeLessonIdx === 0 ? 0.45 : 1 }}
           >
-            <ChevronLeft size={15} /> Modul Sebelumnya
+            <ChevronLeft size={15} /> Materi Sebelumnya
           </button>
 
           <div style={{ display: 'flex', gap: '8px' }}>
@@ -1199,16 +1012,16 @@ export const FgGuideModal: React.FC<FgGuideModalProps> = ({
                 type="button"
                 onClick={() => selectLesson(activeLessonIdx + 1)}
                 className="pill-btn pill-btn-primary"
-                style={{ height: '38px', padding: '0 16px', fontSize: '13px', fontWeight: 700, gap: '5px' }}
+                style={{ height: '40px', padding: '0 16px', fontSize: '13px', fontWeight: 700, gap: '5px' }}
               >
-                Lanjut Modul {COURSE_LESSONS[activeLessonIdx + 1].number} <ChevronRight size={15} />
+                Lanjut Materi {COURSE_LESSONS[activeLessonIdx + 1].number} <ChevronRight size={15} />
               </button>
             ) : (
               <button
                 type="button"
                 onClick={onClose}
                 className="pill-btn pill-btn-primary"
-                style={{ height: '38px', padding: '0 18px', fontSize: '13px', fontWeight: 700 }}
+                style={{ height: '40px', padding: '0 18px', fontSize: '13px', fontWeight: 700 }}
               >
                 Selesai Belajar ✓
               </button>

@@ -424,7 +424,7 @@ export const FgAuthModal: React.FC<FgAuthModalProps> = ({ isOpen, onClose, onSuc
                 <span style={{ fontWeight: 700, fontSize: '14px' }}>Akun Studio Berhasil Dibuat!</span>
               </div>
               <p style={{ fontSize: '12.5px', color: '#1B5E20', lineHeight: 1.5, marginBottom: '12px' }}>
-                Tautan konfirmasi telah dikirim ke <b>{confirmationNotice.email}</b>. Silakan klik link verifikasi di inbox atau folder spam terlebih dahulu agar akun dapat menyimpan galeri ke database cloud, lalu masuk kembali lewat tab <b>Masuk Akun</b> (atau gunakan <b>1-Klik Google</b> di bawah).
+                Tautan konfirmasi telah dikirim ke <b>{confirmationNotice.email}</b>. Silakan klik link verifikasi di kotak masuk atau folder spam terlebih dahulu agar akun dapat menyimpan galeri kamu dengan aman, lalu masuk kembali lewat tab <b>Masuk Akun</b> (atau gunakan <b>1-Klik Google</b> di bawah).
               </p>
               <button
                 type="button"
