@@ -114,6 +114,7 @@ export const FgOnboardingTour: React.FC<FgOnboardingTourProps> = ({
   onOpenNewProject,
 }) => {
   const [stepIndex, setStepIndex] = useState(0);
+  const [direction, setDirection] = useState<'next' | 'prev'>('next');
   const [rect, setRect] = useState<SpotlightRect | null>(null);
   const [viewport, setViewport] = useState<{ w: number; h: number }>(() => ({
     w: typeof window !== 'undefined' ? window.innerWidth : 1024,
@@ -125,9 +126,16 @@ export const FgOnboardingTour: React.FC<FgOnboardingTourProps> = ({
   const isLast = stepIndex === TOUR_STEPS.length - 1;
   const isMobile = viewport.w < 640;
 
-  // Reset step index whenever opened
+  const goToStep = useCallback((nextIdx: number) => {
+    setStepIndex((curr) => {
+      setDirection(nextIdx >= curr ? 'next' : 'prev');
+      return Math.max(0, Math.min(TOUR_STEPS.length - 1, nextIdx));
+    });
+  }, []);
+
   useEffect(() => {
     if (isOpen) {
+      setDirection('next');
       setStepIndex(0);
     }
   }, [isOpen]);
@@ -147,11 +155,12 @@ export const FgOnboardingTour: React.FC<FgOnboardingTourProps> = ({
     }
 
     const r = el.getBoundingClientRect();
-    const pad = 6;
+    // Standar UX 2026: buffer nyaman 8–10px mengelilingi tombol target (tidak mepet)
+    const pad = 9;
     setRect({
-      top: Math.max(4, r.top - pad),
-      left: Math.max(4, r.left - pad),
-      width: Math.min(window.innerWidth - 8, r.width + pad * 2),
+      top: Math.max(6, r.top - pad),
+      left: Math.max(6, r.left - pad),
+      width: Math.min(window.innerWidth - 12, r.width + pad * 2),
       height: r.height + pad * 2,
     });
   }, [currentStep.targetSelector]);
@@ -170,18 +179,18 @@ export const FgOnboardingTour: React.FC<FgOnboardingTourProps> = ({
       }
     }
 
-    const t1 = setTimeout(measureTarget, 80);
+    const t1 = setTimeout(measureTarget, 70);
     const t2 = setTimeout(measureTarget, 340);
     window.addEventListener('resize', measureTarget);
     window.addEventListener('scroll', measureTarget, true);
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onSkip();
-      if (e.key === 'ArrowRight') {
-        if (stepIndex < TOUR_STEPS.length - 1) setStepIndex((i) => i + 1);
+      if (e.key === 'ArrowRight' && stepIndex < TOUR_STEPS.length - 1) {
+        goToStep(stepIndex + 1);
       }
-      if (e.key === 'ArrowLeft') {
-        if (stepIndex > 0) setStepIndex((i) => i - 1);
+      if (e.key === 'ArrowLeft' && stepIndex > 0) {
+        goToStep(stepIndex - 1);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -193,13 +202,12 @@ export const FgOnboardingTour: React.FC<FgOnboardingTourProps> = ({
       window.removeEventListener('scroll', measureTarget, true);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [isOpen, stepIndex, currentStep.targetSelector, measureTarget, onSkip]);
+  }, [isOpen, stepIndex, currentStep.targetSelector, measureTarget, onSkip, goToStep]);
 
   if (!isOpen) return null;
 
   const progressPct = Math.round(((stepIndex + 1) / TOUR_STEPS.length) * 100);
 
-  // Compute popover card position cleanly (Desktop near spotlight; Mobile docked bottom sheet)
   const getPopoverStyle = (): React.CSSProperties => {
     if (isMobile) {
       return {
@@ -207,7 +215,7 @@ export const FgOnboardingTour: React.FC<FgOnboardingTourProps> = ({
         left: '12px',
         right: '12px',
         bottom: 'max(14px, env(safe-area-inset-bottom))',
-        maxHeight: '62dvh',
+        maxHeight: '64dvh',
         overflowY: 'auto',
       };
     }
@@ -222,16 +230,16 @@ export const FgOnboardingTour: React.FC<FgOnboardingTourProps> = ({
       };
     }
 
-    const cardWidth = Math.min(430, viewport.w - 32);
+    const cardWidth = Math.min(440, viewport.w - 32);
     const spaceBelow = viewport.h - (rect.top + rect.height);
-    const showBelow = spaceBelow >= 270 || rect.top < 250;
+    const showBelow = spaceBelow >= 290 || rect.top < 260;
     const rawLeft = rect.left + rect.width / 2 - cardWidth / 2;
     const clampedLeft = Math.max(16, Math.min(viewport.w - cardWidth - 16, rawLeft));
 
     if (showBelow) {
       return {
         position: 'fixed',
-        top: `${Math.min(viewport.h - 260, rect.top + rect.height + 14)}px`,
+        top: `${Math.min(viewport.h - 290, rect.top + rect.height + 16)}px`,
         left: `${clampedLeft}px`,
         width: `${cardWidth}px`,
       };
@@ -239,11 +247,17 @@ export const FgOnboardingTour: React.FC<FgOnboardingTourProps> = ({
 
     return {
       position: 'fixed',
-      bottom: `${Math.max(16, viewport.h - rect.top + 14)}px`,
+      bottom: `${Math.max(16, viewport.h - rect.top + 16)}px`,
       left: `${clampedLeft}px`,
       width: `${cardWidth}px`,
     };
   };
+
+  const cardAnimClass = isMobile
+    ? 'tour-popover-card-mobile'
+    : !rect
+    ? 'tour-popover-card-center'
+    : 'tour-popover-card';
 
   return (
     <div
@@ -257,21 +271,22 @@ export const FgOnboardingTour: React.FC<FgOnboardingTourProps> = ({
         pointerEvents: 'auto',
       }}
     >
-      {/* Dimmed backdrop (ketika tanpa spotlight target, tampilkan layar gelap penuh) */}
+      {/* Dimmed backdrop when centered welcome card is active */}
       {!rect && (
         <div
           onClick={onSkip}
           style={{
             position: 'fixed',
             inset: 0,
-            backgroundColor: 'rgba(10, 12, 18, 0.68)',
-            backdropFilter: 'blur(3px)',
-            WebkitBackdropFilter: 'blur(3px)',
+            backgroundColor: 'rgba(10, 12, 18, 0.66)',
+            backdropFilter: 'blur(6px)',
+            WebkitBackdropFilter: 'blur(6px)',
+            animation: 'tourBackdropFade 0.24s ease-out',
           }}
         />
       )}
 
-      {/* Spotlight Cutout Ring ala Dicoding */}
+      {/* Smooth Spring Spotlight Ring ala Dicoding + Pulsing Beacon */}
       {rect && (
         <>
           <div
@@ -283,32 +298,33 @@ export const FgOnboardingTour: React.FC<FgOnboardingTourProps> = ({
             }}
           />
           <div
+            className="tour-spotlight-ring"
             style={{
               position: 'fixed',
               top: `${rect.top}px`,
               left: `${rect.left}px`,
               width: `${rect.width}px`,
               height: `${rect.height}px`,
-              borderRadius: '14px',
-              boxShadow: '0 0 0 9999px rgba(10, 12, 18, 0.68), 0 0 0 3px #0A84FF, 0 0 24px rgba(10, 132, 255, 0.55)',
+              borderRadius: '16px',
               pointerEvents: 'none',
-              transition: 'all 0.25s cubic-bezier(0.16, 1, 0.3, 1)',
             }}
           />
         </>
       )}
 
-      {/* Interactive Guide Card */}
+      {/* Liquid Glass Interactive Guide Card */}
       <div
+        className={cardAnimClass}
         style={{
           ...getPopoverStyle(),
-          backgroundColor: '#FFFFFF',
-          borderRadius: '20px',
+          backgroundColor: 'rgba(255, 255, 255, 0.96)',
+          backdropFilter: 'blur(20px) saturate(160%)',
+          WebkitBackdropFilter: 'blur(20px) saturate(160%)',
+          borderRadius: '22px',
           padding: isMobile ? '18px' : '22px',
-          boxShadow: '0 24px 60px rgba(0, 0, 0, 0.32)',
-          border: '1px solid rgba(0, 0, 0, 0.08)',
+          boxShadow: '0 24px 64px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.9)',
+          border: '1px solid rgba(255, 255, 255, 0.65)',
           zIndex: 3002,
-          animation: 'scaleUp 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
         }}
       >
         {/* Top Header: Badge + Close */}
@@ -345,53 +361,75 @@ export const FgOnboardingTour: React.FC<FgOnboardingTourProps> = ({
               flexShrink: 0,
             }}
             aria-label="Lewati tur"
-            title="Lewati tur"
+            title="Lewati tur (Esc)"
           >
             <X size={16} />
           </button>
         </div>
 
-        {/* Progress Bar */}
+        {/* Shimmer Progress Bar + Clickable Step Dots */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
-          <div style={{ flex: 1, height: '5px', borderRadius: '9999px', backgroundColor: '#F2F2F7', overflow: 'hidden' }}>
+          <div style={{ flex: 1, height: '6px', borderRadius: '9999px', backgroundColor: '#ECECF0', overflow: 'hidden' }}>
             <div
+              className="tour-progress-fill"
               style={{
                 width: `${progressPct}%`,
                 height: '100%',
-                backgroundColor: '#0071E3',
-                transition: 'width 0.25s ease',
+                borderRadius: '9999px',
               }}
             />
           </div>
-          <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#86868B', whiteSpace: 'nowrap' }}>
-            {stepIndex + 1} / {TOUR_STEPS.length}
-          </span>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+            {TOUR_STEPS.map((s, idx) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => goToStep(idx)}
+                aria-label={`Lompat ke langkah ${idx + 1}`}
+                style={{
+                  width: idx === stepIndex ? '16px' : '6px',
+                  height: '6px',
+                  borderRadius: '9999px',
+                  backgroundColor:
+                    idx === stepIndex ? '#0071E3' : idx < stepIndex ? '#93C5FD' : '#D1D1D6',
+                  transition: 'all 0.28s cubic-bezier(0.22, 1, 0.36, 1)',
+                  padding: 0,
+                }}
+              />
+            ))}
+          </div>
         </div>
 
-        {/* Title & Description */}
-        <h3 style={{ fontSize: '17px', fontWeight: 800, color: '#1D1D1F', marginBottom: '8px', lineHeight: 1.3 }}>
-          {currentStep.title}
-        </h3>
-        <p style={{ fontSize: '13.5px', color: '#4B5563', lineHeight: 1.55, marginBottom: '12px' }}>
-          {currentStep.description}
-        </p>
-
-        {/* Saran Pemakaian Maksimal Box */}
+        {/* Directional Animated Step Body */}
         <div
-          style={{
-            padding: '10px 12px',
-            borderRadius: '12px',
-            backgroundColor: '#FFFBEB',
-            border: '1px solid #FDE68A',
-            display: 'flex',
-            alignItems: 'flex-start',
-            gap: '8px',
-            marginBottom: '16px',
-          }}
+          key={currentStep.id}
+          className={direction === 'next' ? 'tour-step-next' : 'tour-step-prev'}
         >
-          <Lightbulb size={16} color="#D97706" style={{ flexShrink: 0, marginTop: '2px' }} />
-          <div style={{ fontSize: '12px', color: '#78350F', lineHeight: 1.5 }}>
-            <b style={{ color: '#92400E' }}>Saran Pemakaian Maksimal:</b> {currentStep.proTip}
+          <h3 style={{ fontSize: '17.5px', fontWeight: 800, color: '#1D1D1F', marginBottom: '8px', lineHeight: 1.3 }}>
+            {currentStep.title}
+          </h3>
+          <p style={{ fontSize: '13.5px', color: '#4B5563', lineHeight: 1.55, marginBottom: '12px' }}>
+            {currentStep.description}
+          </p>
+
+          {/* Saran Pemakaian Maksimal Box */}
+          <div
+            className="tour-tip-box"
+            style={{
+              padding: '10px 12px',
+              borderRadius: '13px',
+              backgroundColor: '#FFFBEB',
+              border: '1px solid #FDE68A',
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: '8px',
+              marginBottom: '16px',
+            }}
+          >
+            <Lightbulb size={16} color="#D97706" style={{ flexShrink: 0, marginTop: '2px' }} />
+            <div style={{ fontSize: '12px', color: '#78350F', lineHeight: 1.5 }}>
+              <b style={{ color: '#92400E' }}>Saran Pemakaian Maksimal:</b> {currentStep.proTip}
+            </div>
           </div>
         </div>
 
@@ -441,7 +479,7 @@ export const FgOnboardingTour: React.FC<FgOnboardingTourProps> = ({
           ) : (
             <button
               type="button"
-              onClick={() => setStepIndex((i) => Math.max(0, i - 1))}
+              onClick={() => goToStep(stepIndex - 1)}
               className="pill-btn pill-btn-secondary"
               style={{ height: '42px', fontSize: '13px', padding: '0 14px', gap: '5px' }}
             >
@@ -461,7 +499,7 @@ export const FgOnboardingTour: React.FC<FgOnboardingTourProps> = ({
           ) : (
             <button
               type="button"
-              onClick={() => setStepIndex((i) => Math.min(TOUR_STEPS.length - 1, i + 1))}
+              onClick={() => goToStep(stepIndex + 1)}
               className="pill-btn pill-btn-blue"
               style={{ height: '42px', fontSize: '13.5px', fontWeight: 700, padding: '0 18px', gap: '6px' }}
             >

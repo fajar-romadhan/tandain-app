@@ -644,3 +644,168 @@ a {
     grid-column: span 1 !important;
   }
 }
+
+/* ==========================================================
+   DICODING-STYLE SPOTLIGHT ONBOARDING TOUR ANIMATIONS (2026)
+   Spring physics + liquid glass + prefers-reduced-motion safe
+   ========================================================== */
+
+@keyframes tourBackdropFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes tourCardSpringIn {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.95);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.006);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes tourCardCenterSpringIn {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 16px)) scale(0.94);
+  }
+  70% {
+    opacity: 1;
+    transform: translate(-50%, calc(-50% - 2px)) scale(1.008);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+@keyframes tourSheetSlideUp {
+  0% {
+    opacity: 0;
+    transform: translateY(28px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes tourSlideInNext {
+  0% {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes tourSlideInPrev {
+  0% {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes tourBeaconPulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 9999px rgba(10, 12, 18, 0.66),
+      0 0 0 3px #0A84FF,
+      0 0 0 7px rgba(10, 132, 255, 0.24),
+      0 0 28px rgba(10, 132, 255, 0.45);
+  }
+  50% {
+    box-shadow:
+      0 0 0 9999px rgba(10, 12, 18, 0.66),
+      0 0 0 3px #38BDF8,
+      0 0 0 12px rgba(56, 189, 248, 0.14),
+      0 0 38px rgba(10, 132, 255, 0.65);
+  }
+}
+
+@keyframes tourProgressShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@keyframes tourTipReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.tour-spotlight-ring {
+  animation: tourBeaconPulse 2.2s ease-in-out infinite;
+  transition:
+    top 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    left 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 0.3s ease;
+}
+
+.tour-popover-card {
+  transition:
+    top 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    bottom 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    left 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: tourCardSpringIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.tour-popover-card-center {
+  animation: tourCardCenterSpringIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.tour-popover-card-mobile {
+  animation: tourSheetSlideUp 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.tour-step-next {
+  animation: tourSlideInNext 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.tour-step-prev {
+  animation: tourSlideInPrev 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.tour-tip-box {
+  animation: tourTipReveal 0.34s cubic-bezier(0.22, 1, 0.36, 1) 0.06s both;
+}
+
+.tour-progress-fill {
+  background: linear-gradient(90deg, #0071E3 0%, #38BDF8 50%, #0071E3 100%);
+  background-size: 200% 100%;
+  animation: tourProgressShimmer 2.8s linear infinite;
+  transition: width 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-spotlight-ring,
+  .tour-popover-card,
+  .tour-popover-card-center,
+  .tour-popover-card-mobile,
+  .tour-step-next,
+  .tour-step-prev,
+  .tour-tip-box,
+  .tour-progress-fill {
+    animation: none !important;
+    transition: opacity 0.15s ease !important;
+  }
+}
