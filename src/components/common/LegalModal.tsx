@@ -194,7 +194,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               Permintaan penghapusan data, privasi, atau pengaduan:
             </span>
             <a
-              href="mailto:fararomadhan@gmail.com?subject=Privasi%20%2F%20Penghapusan%20Data%20Tandain"
+              href="mailto:officialtandain@gmail.com?subject=Privasi%20%2F%20Penghapusan%20Data%20Tandain"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -209,7 +209,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                 textDecoration: 'none',
               }}
             >
-              <Mail size={13} /> fararomadhan@gmail.com
+              <Mail size={13} /> officialtandain@gmail.com
             </a>
           </div>
         </div>

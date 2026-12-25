@@ -915,7 +915,7 @@ export function App() {
         >
           <span>Ada kendala, saran, atau pengaduan? Hubungi developer via email:</span>
           <a
-            href="mailto:fararomadhan@gmail.com?subject=Saran%20%2F%20Pengaduan%20Tandain"
+            href="mailto:officialtandain@gmail.com?subject=Saran%20%2F%20Pengaduan%20Tandain"
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -929,7 +929,7 @@ export function App() {
             }}
           >
             <Mail size={13} />
-            fararomadhan@gmail.com
+            officialtandain@gmail.com
           </a>
           <span aria-hidden="true" style={{ opacity: 0.4 }}>•</span>
           <button

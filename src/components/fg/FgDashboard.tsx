@@ -24,6 +24,7 @@ import {
   LayoutGrid,
   List,
   ArrowUpDown,
+  Compass,
 } from 'lucide-react';
 import { StatusBadge } from '../StatusBadge';
 import { Modal } from '../Modal';
@@ -31,6 +32,7 @@ import { FgNewProjectModal } from './FgNewProjectModal';
 import { FgEditProjectModal } from './FgEditProjectModal';
 import { FgStudioSettings } from './FgStudioSettings';
 import { FgGuideModal } from './FgGuideModal';
+import { FgOnboardingTour } from './FgOnboardingTour';
 import { copyTextSafely } from '../../utils/clipboard';
 import {
   loadWorkspaceState,
@@ -110,6 +112,7 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
   const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [isGuideModalOpen, setIsGuideModalOpen] = useState(false);
+  const [isTourOpen, setIsTourOpen] = useState(false);
   const [showGuideBanner, setShowGuideBanner] = useState<boolean>(() => {
     try {
       return localStorage.getItem('tandain_dismiss_guide_banner') !== 'true';
@@ -127,11 +130,36 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
     }, 2600);
   };
 
-  // Reload workspace folders whenever logged-in user changes
+  // Reload workspace folders & auto-start Dicoding-style onboarding tour for first-time logged-in users
   useEffect(() => {
     setWorkspace(loadWorkspaceState(user?.id));
     setActiveFolderId('all');
+
+    if (!user?.id) return;
+    const tourKey = `tandain_onboarding_tour_done_v1:${user.id}`;
+    try {
+      const alreadyDone = localStorage.getItem(tourKey) === 'true';
+      if (!alreadyDone) {
+        const timer = setTimeout(() => {
+          setActiveTab('projects');
+          setIsTourOpen(true);
+        }, 550);
+        return () => clearTimeout(timer);
+      }
+    } catch {
+      // ignore localStorage access errors
+    }
   }, [user?.id]);
+
+  const markTourFinished = () => {
+    setIsTourOpen(false);
+    if (!user?.id) return;
+    try {
+      localStorage.setItem(`tandain_onboarding_tour_done_v1:${user.id}`, 'true');
+    } catch {
+      // ignore
+    }
+  };
 
   const updateWorkspace = (updater: (prev: WorkspaceState) => WorkspaceState) => {
     setWorkspace((prev) => {
@@ -317,6 +345,7 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
 
             {onOpenRawTool && (
               <button
+                data-tour="btn-raw-wa"
                 onClick={onOpenRawTool}
                 className="pill-btn pill-btn-ghost"
                 style={{
@@ -335,6 +364,7 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
             )}
 
             <button
+              data-tour="btn-settings"
               onClick={() => setActiveTab('settings')}
               className={`pill-btn ${activeTab === 'settings' ? 'pill-btn-primary' : 'pill-btn-ghost'}`}
               style={{ height: '38px', fontSize: '13px', gap: '6px' }}
@@ -379,6 +409,7 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
             )}
 
             <button
+              data-tour="btn-new-project"
               onClick={() => setIsNewProjectModalOpen(true)}
               className="pill-btn pill-btn-heart"
               style={{ height: '38px', fontSize: '13px', gap: '6px' }}
@@ -452,7 +483,23 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
               </div>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('projects');
+                  setIsTourOpen(true);
+                }}
+                className="pill-btn pill-btn-blue"
+                style={{
+                  height: '36px',
+                  fontSize: '12.5px',
+                  padding: '0 14px',
+                  gap: '6px',
+                }}
+              >
+                <Compass size={14} /> Tur Singkat
+              </button>
               <button
                 onClick={() => setIsGuideModalOpen(true)}
                 className="pill-btn pill-btn-primary"
@@ -514,6 +561,7 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
           <div>
             {/* ─── FINDER / FILE EXPLORER FOLDER BAR + LIVE SYNC STATUS ──────────── */}
             <div
+              data-tour="finder-folders"
               className="card-ios"
               style={{
                 padding: '14px 16px',
@@ -537,6 +585,7 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
                     <FolderOpen size={16} color="#0071E3" /> Folder Job &amp; Kategori
                   </span>
                   <span
+                    data-tour="live-sync-badge"
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -571,6 +620,7 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
                   )}
 
                   <button
+                    data-tour="btn-drive-root"
                     type="button"
                     onClick={() => setIsNewProjectModalOpen(true)}
                     className="pill-btn pill-btn-secondary"
@@ -1347,6 +1397,18 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
         onClose={() => setIsGuideModalOpen(false)}
         onOpenNewProject={() => setIsNewProjectModalOpen(true)}
         onOpenRawTool={onOpenRawTool}
+      />
+
+      {/* Interactive First-Time Onboarding Spotlight Tour (Dicoding-style) */}
+      <FgOnboardingTour
+        isOpen={isTourOpen}
+        onComplete={() => {
+          markTourFinished();
+          showToast('Tur selesai! Selamat menggunakan Tandain ✨');
+        }}
+        onSkip={markTourFinished}
+        onOpenSettings={() => setActiveTab('settings')}
+        onOpenNewProject={() => setIsNewProjectModalOpen(true)}
       />
 
       {/* Toast Notification */}
