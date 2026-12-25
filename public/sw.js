@@ -1,15 +1,49 @@
-// Tandain Offline-Ready Service Worker (Safe Cache Policy)
-// - Hanya menyimpan shell aplikasi & aset statis lokal agar Sortir RAW WA bisa jalan 100% OFFLINE di laptop.
+// Tandain Offline-Ready Service Worker (Safe Cache Policy v2)
+// - Menyimpan shell aplikasi (/index.html) + seluruh bundel /assets/*.js|css sejak kunjungan PERTAMA
+//   agar Sortir RAW WA bisa langsung jalan 100% OFFLINE di laptop walau Wi-Fi langsung dimatikan.
 // - DILARANG keras menyimpan /api/*, Supabase, atau Google Drive API agar data galeri & auth selalu segar.
 
-const CACHE_NAME = 'tandain-shell-v1';
+const CACHE_NAME = 'tandain-shell-v2';
 const SHELL_URLS = ['/', '/index.html', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
+
+/** Ekstrak jalur aset lokal (/assets/*.js dan /assets/*.css) dari isi index.html */
+function extractLocalAssetUrls(html) {
+  const urls = new Set();
+  const regex = /(?:src|href)=["'](\/assets\/[^"']+\.(?:js|css))["']/g;
+  let match;
+  while ((match = regex.exec(html)) !== null) {
+    if (match[1]) urls.add(match[1]);
+  }
+  return Array.from(urls);
+}
+
+/** Muat index.html terbaru lalu pre-cache bundel JS/CSS-nya sekaligus */
+async function precacheShellAndAssets(cache) {
+  await cache.addAll(SHELL_URLS).catch(() => {});
+  try {
+    const res = await fetch('/index.html', { cache: 'no-cache' });
+    if (!res || !res.ok) return;
+    const clone = res.clone();
+    await cache.put('/index.html', clone);
+    const html = await res.text();
+    const assetUrls = extractLocalAssetUrls(html);
+    if (assetUrls.length > 0) {
+      await Promise.all(
+        assetUrls.map((assetUrl) =>
+          cache.add(assetUrl).catch(() => {
+            // Abaikan bila satu aset gagal; tetap simpan aset lain yang berhasil
+          }),
+        ),
+      );
+    }
+  } catch {
+    // Tetap biarkan install sukses jika sedang offline sementara
+  }
+}
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_URLS).catch(() => {})),
-  );
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => precacheShellAndAssets(cache)));
 });
 
 self.addEventListener('activate', (event) => {
@@ -33,14 +67,30 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/api/')) return;
 
   // 1. Navigasi HTML (termasuk /?tool=raw): Network-First agar deploy baru langsung masuk,
-  //    fallback ke cache /index.html saat laptop sedang OFFLINE.
+  //    sekaligus menghangatkan cache bundel /assets/* baru; fallback ke /index.html saat OFFLINE.
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req)
         .then((res) => {
           if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', copy)).catch(() => {});
+            const copyForCache = res.clone();
+            const copyForScan = res.clone();
+            caches
+              .open(CACHE_NAME)
+              .then(async (cache) => {
+                await cache.put('/index.html', copyForCache);
+                const html = await copyForScan.text();
+                const assetUrls = extractLocalAssetUrls(html);
+                await Promise.all(
+                  assetUrls.map(async (assetUrl) => {
+                    const existing = await cache.match(assetUrl);
+                    if (!existing) {
+                      await cache.add(assetUrl).catch(() => {});
+                    }
+                  }),
+                );
+              })
+              .catch(() => {});
           }
           return res;
         })

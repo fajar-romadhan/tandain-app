@@ -1072,13 +1072,13 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
                     color: isOffline ? '#92400E' : '#0369A1',
                   }}
                 >
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600 }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600, flex: '1 1 220px', lineHeight: 1.45 }}>
                     <WifiOff size={14} style={{ flexShrink: 0 }} />
                     {isOffline
                       ? 'Mode Offline Aktif — Sortir & salin RAW tetap berjalan normal tanpa internet.'
                       : installable
-                        ? 'Pasang Tandain di laptop agar bisa dipakai kapan saja tanpa internet.'
-                        : 'Siap dipakai offline di browser ini (tanpa kuota internet setelah halaman terbuka).'}
+                        ? 'Mode Offline Siap — Pasang ke laptop atau simpan bookmark agar tetap bisa dibuka walau sinyal/Wi-Fi mati.'
+                        : 'Mode Offline Siap di browser ini — cukup buka bookmark halaman ini walau Wi-Fi mati (bukan mode Incognito).'}
                   </span>
                   {installable && !installedApp && (
                     <button
@@ -1088,9 +1088,9 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
                       }}
                       className="pill-btn"
                       style={{
-                        height: '32px',
-                        padding: '0 12px',
-                        fontSize: '11.5px',
+                        height: '38px',
+                        padding: '0 14px',
+                        fontSize: '12px',
                         fontWeight: 700,
                         backgroundColor: '#0071E3',
                         color: '#FFFFFF',
@@ -1098,7 +1098,7 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
                         gap: '5px',
                       }}
                     >
-                      <Download size={12} /> Pasang ke Laptop
+                      <Download size={13} /> Pasang ke Laptop
                     </button>
                   )}
                 </div>

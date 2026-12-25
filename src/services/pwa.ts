@@ -28,17 +28,25 @@ export const initPwaSupport = () => {
   });
 
   if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
-    window.addEventListener('load', () => {
+    const registerSw = () => {
       navigator.serviceWorker
         .register('/sw.js')
+        .then(() => navigator.serviceWorker.ready)
         .then(() => {
+          // Hanya tandai siap offline setelah SW benar-benar aktif & selesai pre-cache bundel JS/CSS
           swReady = true;
           notify();
         })
         .catch(() => {
-          // Ignore SW registration failure on restricted browsers
+          // Ignore SW registration failure on restricted browsers / Incognito
         });
-    });
+    };
+
+    if (document.readyState === 'complete') {
+      registerSw();
+    } else {
+      window.addEventListener('load', registerSw, { once: true });
+    }
   }
 };
 
