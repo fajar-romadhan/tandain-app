@@ -110,6 +110,7 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
   const [folderColorInput, setFolderColorInput] = useState('#0071E3');
 
   const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
+  const [newProjectInitialTab, setNewProjectInitialTab] = useState<'explorer' | 'link' | undefined>(undefined);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [isGuideModalOpen, setIsGuideModalOpen] = useState(false);
   const [isTourOpen, setIsTourOpen] = useState(false);
@@ -622,7 +623,10 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
                   <button
                     data-tour="btn-drive-root"
                     type="button"
-                    onClick={() => setIsNewProjectModalOpen(true)}
+                    onClick={() => {
+                      setNewProjectInitialTab('explorer');
+                      setIsNewProjectModalOpen(true);
+                    }}
                     className="pill-btn pill-btn-secondary"
                     style={{
                       height: '34px',
@@ -1252,7 +1256,10 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
       {/* New Project Modal (Terintegrasi Drive Studio Explorer + Folder Kategori) */}
       <FgNewProjectModal
         isOpen={isNewProjectModalOpen}
-        onClose={() => setIsNewProjectModalOpen(false)}
+        onClose={() => {
+          setIsNewProjectModalOpen(false);
+          setNewProjectInitialTab(undefined);
+        }}
         onProjectCreated={async (project, assignedFolderId) => {
           const res = await onCreateProject(project);
           if (res.ok && assignedFolderId) {
@@ -1265,6 +1272,7 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
         onSaveRootDrive={handleSaveRootDrive}
         workspaceFolders={workspace.folders}
         defaultWorkspaceFolderId={activeCustomFolder ? activeCustomFolder.id : null}
+        initialSourceTab={newProjectInitialTab}
       />
 
       {/* Create / Rename Folder Modal (Finder Workspace) */}

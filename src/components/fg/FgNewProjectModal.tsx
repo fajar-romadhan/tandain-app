@@ -60,6 +60,7 @@ interface FgNewProjectModalProps {
   onSaveRootDrive?: (root: StudioRootDrive | null) => void;
   workspaceFolders?: WorkspaceFolder[];
   defaultWorkspaceFolderId?: string | null;
+  initialSourceTab?: 'explorer' | 'link';
 }
 
 export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
@@ -71,8 +72,11 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
   onSaveRootDrive,
   workspaceFolders = [],
   defaultWorkspaceFolderId = null,
+  initialSourceTab,
 }) => {
-  const [sourceTab, setSourceTab] = useState<'explorer' | 'link'>(() => (rootDrive ? 'explorer' : 'link'));
+  const [sourceTab, setSourceTab] = useState<'explorer' | 'link'>(() =>
+    initialSourceTab || (rootDrive ? 'explorer' : 'link')
+  );
   const [assignedFolderId, setAssignedFolderId] = useState<string>(defaultWorkspaceFolderId || '');
   const [driveUrl, setDriveUrl] = useState('');
   const [clientName, setClientName] = useState('');
@@ -106,11 +110,13 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setAssignedFolderId(defaultWorkspaceFolderId || '');
-      if (rootDrive && !driveUrl) {
+      if (initialSourceTab) {
+        setSourceTab(initialSourceTab);
+      } else if (rootDrive && !driveUrl) {
         setSourceTab('explorer');
       }
     }
-  }, [isOpen, defaultWorkspaceFolderId, rootDrive]);
+  }, [isOpen, defaultWorkspaceFolderId, rootDrive, initialSourceTab]);
 
   // Reset modal state when closed
   const handleModalClose = () => {
