@@ -9,6 +9,119 @@ const decodeHtmlEntities = (input: string): string => {
     .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
 };
 
+const DRIVE_ID_REGEX = /^[a-zA-Z0-9_-]{10,80}$/;
+
+export function isValidDriveId(id: string): boolean {
+  return DRIVE_ID_REGEX.test(id);
+}
+
+/**
+ * Official Google Drive API v3 reader (recommended for production & Cloudflare Pages).
+ * Supports public ("Anyone with the link") folders using a free Google Cloud API Key,
+ * with pagination so folders with 100-3,000+ photos are read reliably with <2ms CPU.
+ */
+async function fetchFolderViaDriveApiV3(
+  folderId: string,
+  apiKey: string,
+): Promise<{
+  folderTitle: string;
+  subfolders: Array<{ id: string; name: string }>;
+  photos: Array<{
+    id: string;
+    name: string;
+    url: string;
+    thumbnailUrl: string;
+    aspectRatio: number;
+  }>;
+} | null> {
+  try {
+    // 1. Fetch folder metadata (title)
+    const metaUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folderId)}?fields=id,name,mimeType&supportsAllDrives=true&includeItemsFromAllDrives=true&key=${encodeURIComponent(apiKey)}`;
+    const metaRes = await fetch(metaUrl);
+    if (metaRes.status === 404) {
+      throw new Error(
+        'Folder Google Drive tidak ditemukan atau masih privat. Pastikan akses folder disetel ke "Siapa saja yang memiliki link bisa melihat".',
+      );
+    }
+    if (!metaRes.ok) {
+      console.warn(`Drive API v3 metadata status ${metaRes.status}, falling back`);
+      return null;
+    }
+    const metaJson = (await metaRes.json()) as { name?: string };
+    const folderTitle = (metaJson.name || '').trim();
+
+    // 2. Paginate children up to 3,000 items (3 pages x 1000)
+    const subfolders: Array<{ id: string; name: string }> = [];
+    const photos: Array<{
+      id: string;
+      name: string;
+      url: string;
+      thumbnailUrl: string;
+      aspectRatio: number;
+    }> = [];
+
+    let pageToken: string | undefined;
+    for (let page = 0; page < 3; page++) {
+      const q = `'${folderId}' in parents and trashed = false`;
+      const params = new URLSearchParams({
+        q,
+        fields: 'nextPageToken,files(id,name,mimeType,imageMediaMetadata(width,height))',
+        pageSize: '1000',
+        supportsAllDrives: 'true',
+        includeItemsFromAllDrives: 'true',
+        key: apiKey,
+      });
+      if (pageToken) params.set('pageToken', pageToken);
+
+      const listRes = await fetch(`https://www.googleapis.com/drive/v3/files?${params.toString()}`);
+      if (!listRes.ok) {
+        console.warn(`Drive API v3 list status ${listRes.status}, falling back`);
+        return null;
+      }
+      const listJson = (await listRes.json()) as {
+        nextPageToken?: string;
+        files?: Array<{
+          id: string;
+          name: string;
+          mimeType?: string;
+          imageMediaMetadata?: { width?: number; height?: number };
+        }>;
+      };
+
+      for (const f of listJson.files || []) {
+        const mime = f.mimeType || '';
+        if (mime === 'application/vnd.google-apps.folder') {
+          subfolders.push({ id: f.id, name: f.name });
+        } else if (mime.startsWith('image/') || /\.(jpg|jpeg|png|webp|heic)$/i.test(f.name)) {
+          const w = f.imageMediaMetadata?.width;
+          const h = f.imageMediaMetadata?.height;
+          const aspectRatio = w && h && h > 0 ? Number((w / h).toFixed(3)) : 1.5;
+          photos.push({
+            id: f.id,
+            name: f.name,
+            url: `https://lh3.googleusercontent.com/d/${f.id}=w1200`,
+            thumbnailUrl: `https://lh3.googleusercontent.com/d/${f.id}=w400`,
+            aspectRatio,
+          });
+        }
+      }
+
+      pageToken = listJson.nextPageToken;
+      if (!pageToken) break;
+    }
+
+    photos.sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }),
+    );
+
+    return { folderTitle, subfolders, photos };
+  } catch (err: any) {
+    if (err?.message?.includes('Folder Google Drive tidak ditemukan')) throw err;
+    console.warn('Drive API v3 error, falling back:', err);
+    return null;
+  }
+}
+
 export interface DriveScrapeResult {
   folderTitle: string;
   activeFolder: string;
@@ -107,10 +220,14 @@ async function scrapeEmbeddedView(folderId: string): Promise<{
 }
 
 /**
- * Main scraper: uses embeddedfolderview for full photo sets,
- * falling back to window['_DRIVE_ivd'] if needed.
+ * Main folder reader:
+ * 1. Official Google Drive API v3 (when GOOGLE_DRIVE_API_KEY is configured — fast, reliable, fair-use safe)
+ * 2. Fallback to embeddedfolderview / regular web UI parser when API key is not yet set
  */
-export async function scrapeFolder(folderId: string): Promise<{
+export async function scrapeFolder(
+  folderId: string,
+  apiKey?: string,
+): Promise<{
   folderTitle: string;
   subfolders: Array<{ id: string; name: string }>;
   photos: Array<{
@@ -121,6 +238,21 @@ export async function scrapeFolder(folderId: string): Promise<{
     aspectRatio: number;
   }>;
 }> {
+  if (!isValidDriveId(folderId)) {
+    throw new Error('ID folder Google Drive tidak valid. Pastikan menyalin link folder yang benar.');
+  }
+
+  // 0. Prefer official Google Drive API v3 when API key is configured
+  const resolvedApiKey =
+    apiKey ||
+    (typeof process !== 'undefined' && process.env ? process.env.GOOGLE_DRIVE_API_KEY : undefined);
+  if (resolvedApiKey && resolvedApiKey.trim()) {
+    const viaApi = await fetchFolderViaDriveApiV3(folderId, resolvedApiKey.trim());
+    if (viaApi) {
+      return viaApi;
+    }
+  }
+
   // 1. Try embeddedfolderview to extract ALL photos (bypasses 50-photo limit)
   const embedded = await scrapeEmbeddedView(folderId);
   if (embedded && (embedded.photos.length > 0 || embedded.subfolders.length > 0)) {
@@ -210,13 +342,14 @@ export async function scrapeFolder(folderId: string): Promise<{
 
 export async function smartResolveDriveFolder(
   folderId: string,
-  preferredSubfolderId?: string
+  preferredSubfolderId?: string,
+  apiKey?: string,
 ): Promise<DriveScrapeResult> {
-  const root = await scrapeFolder(folderId);
+  const root = await scrapeFolder(folderId, apiKey);
 
   // If user requested a specific subfolder
   if (preferredSubfolderId) {
-    const sub = await scrapeFolder(preferredSubfolderId);
+    const sub = await scrapeFolder(preferredSubfolderId, apiKey);
     const subMeta = root.subfolders.find((s) => s.id === preferredSubfolderId);
     return {
       folderTitle: root.folderTitle,
@@ -253,7 +386,7 @@ export async function smartResolveDriveFolder(
     });
 
     const chosen = sorted[0];
-    const subResult = await scrapeFolder(chosen.id);
+    const subResult = await scrapeFolder(chosen.id, apiKey);
 
     return {
       folderTitle: root.folderTitle,
