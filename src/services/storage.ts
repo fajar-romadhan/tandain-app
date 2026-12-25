@@ -172,3 +172,10 @@ export const clearLegacyStorage = () => {
   localStorage.removeItem(STORAGE_KEYS.PROJECTS);
   localStorage.removeItem(STORAGE_KEYS.STUDIO);
 };
+
+/** Remove per-photographer cached projects & studio profile on logout (shared studio laptop protection). */
+export const clearOwnerCache = (ownerId?: string | null) => {
+  if (typeof window === 'undefined' || !ownerId) return;
+  localStorage.removeItem(projectsKey(ownerId));
+  localStorage.removeItem(studioKey(ownerId));
+};

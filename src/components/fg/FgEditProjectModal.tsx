@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { Modal } from '../Modal';
 import { ModernDatePicker } from '../common/ModernDatePicker';
-import { extractDriveFolderId, detectDriveFolder } from '../../services/drive';
+import { extractDriveFolderId, detectDriveFolder, buildCanonicalDriveFolderUrl } from '../../services/drive';
 import type { Project, ProjectStatus } from '../../types';
 import type { CloudWriteResult } from '../../services/supabase';
 
@@ -161,7 +161,13 @@ export const FgEditProjectModal: React.FC<FgEditProjectModalProps> = ({
       nextHasPin = false;
     }
 
-    const folderId = extractDriveFolderId(driveUrl) || project.driveFolderId;
+    const extractedFolderId = driveUrl.trim() ? extractDriveFolderId(driveUrl) : project.driveFolderId;
+    if (driveUrl.trim() && !extractedFolderId) {
+      setErrorMsg('Link folder Google Drive tidak valid. Pastikan link berasal dari drive.google.com.');
+      return;
+    }
+    const folderId = extractedFolderId || project.driveFolderId;
+    const canonicalDriveUrl = buildCanonicalDriveFolderUrl(folderId);
     const nextLocked = status === 'udah_kirim' || status === 'selesai' ? true : false;
 
     const nextPhotos = resyncedPhotos ? resyncedPhotos : project.photos;
@@ -180,7 +186,7 @@ export const FgEditProjectModal: React.FC<FgEditProjectModalProps> = ({
       status,
       locked: nextLocked,
       hasWatermark,
-      driveFolderUrl: driveUrl.trim() || project.driveFolderUrl,
+      driveFolderUrl: canonicalDriveUrl,
       driveFolderId: folderId,
       expiresAt: extendExpiry
         ? new Date(Date.now() + 86400000 * daysNum).toISOString()

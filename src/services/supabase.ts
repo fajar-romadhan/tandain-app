@@ -764,6 +764,17 @@ export const signUpWithEmail = async (
   };
 };
 
+export const getCurrentAccessToken = async (): Promise<string | null> => {
+  const client = getSupabaseClient();
+  if (!client) return null;
+  try {
+    const { data } = await client.auth.getSession();
+    return data.session?.access_token || null;
+  } catch {
+    return null;
+  }
+};
+
 export const signOutUser = async (): Promise<void> => {
   setLocalWebUser(null);
   const client = getSupabaseClient();

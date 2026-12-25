@@ -35,9 +35,11 @@ async function fetchFolderViaDriveApiV3(
   }>;
 } | null> {
   try {
-    // 1. Fetch folder metadata (title)
-    const metaUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folderId)}?fields=id,name,mimeType&supportsAllDrives=true&includeItemsFromAllDrives=true&key=${encodeURIComponent(apiKey)}`;
-    const metaRes = await fetch(metaUrl);
+    // 1. Fetch folder metadata (title) — pass API key via header (never URL query string)
+    const metaUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folderId)}?fields=id,name,mimeType&supportsAllDrives=true&includeItemsFromAllDrives=true`;
+    const metaRes = await fetch(metaUrl, {
+      headers: { 'X-Goog-Api-Key': apiKey },
+    });
     if (metaRes.status === 404) {
       throw new Error(
         'Folder Google Drive tidak ditemukan atau masih privat. Pastikan akses folder disetel ke "Siapa saja yang memiliki link bisa melihat".',
@@ -69,11 +71,12 @@ async function fetchFolderViaDriveApiV3(
         pageSize: '1000',
         supportsAllDrives: 'true',
         includeItemsFromAllDrives: 'true',
-        key: apiKey,
       });
       if (pageToken) params.set('pageToken', pageToken);
 
-      const listRes = await fetch(`https://www.googleapis.com/drive/v3/files?${params.toString()}`);
+      const listRes = await fetch(`https://www.googleapis.com/drive/v3/files?${params.toString()}`, {
+        headers: { 'X-Goog-Api-Key': apiKey },
+      });
       if (!listRes.ok) {
         console.warn(`Drive API v3 list status ${listRes.status}, falling back`);
         return null;
@@ -117,7 +120,7 @@ async function fetchFolderViaDriveApiV3(
     return { folderTitle, subfolders, photos };
   } catch (err: any) {
     if (err?.message?.includes('Folder Google Drive tidak ditemukan')) throw err;
-    console.warn('Drive API v3 error, falling back:', err);
+    console.warn(`Drive API v3 error (${err?.name || 'unknown'}), falling back`);
     return null;
   }
 }
@@ -347,13 +350,16 @@ export async function smartResolveDriveFolder(
 ): Promise<DriveScrapeResult> {
   const root = await scrapeFolder(folderId, apiKey);
 
-  // If user requested a specific subfolder
+  // If user requested a specific subfolder, verify it actually belongs to root.subfolders
   if (preferredSubfolderId) {
-    const sub = await scrapeFolder(preferredSubfolderId, apiKey);
     const subMeta = root.subfolders.find((s) => s.id === preferredSubfolderId);
+    if (!subMeta) {
+      throw new Error('Subfolder tidak ditemukan di dalam folder Google Drive utama.');
+    }
+    const sub = await scrapeFolder(preferredSubfolderId, apiKey);
     return {
       folderTitle: root.folderTitle,
-      activeFolder: subMeta?.name || sub.folderTitle,
+      activeFolder: subMeta.name || sub.folderTitle,
       subfolders: root.subfolders,
       photos: sub.photos,
     };

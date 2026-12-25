@@ -24,6 +24,7 @@ import { FgGuideModal } from './FgGuideModal';
 import { FgEditProjectModal } from './FgEditProjectModal';
 import { formatAsTxtList, formatAsLightroomFilter, downloadBlobFile } from '../../services/exportList';
 import { findDuplicatePhotoNames, resolveSelectedPhotos } from '../../services/photoIdentity';
+import { buildCanonicalDriveFolderUrl } from '../../services/drive';
 import { downloadPhotoHd } from '../../services/photoDownload';
 import { fetchOwnerProjectById, type CloudWriteResult } from '../../services/supabase';
 import type { Project, StudioProfile } from '../../types';
@@ -478,7 +479,7 @@ export const FgProjectDetail: React.FC<FgProjectDetailProps> = ({
             Daftar Foto yang Dipilih Klien ({selectedPhotos.length})
           </h3>
           <a
-            href={project.driveFolderUrl}
+            href={buildCanonicalDriveFolderUrl(project.driveFolderId)}
             target="_blank"
             rel="noopener noreferrer"
             style={{ fontSize: '13px', color: '#007AFF', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '4px' }}

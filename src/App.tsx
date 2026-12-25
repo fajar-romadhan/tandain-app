@@ -18,6 +18,7 @@ import {
   createDefaultStudio,
   studioFromProject,
   clearLegacyStorage,
+  clearOwnerCache,
   subscribeRealtime,
   broadcastEvent,
 } from './services/storage';
@@ -550,8 +551,10 @@ export function App() {
   };
 
   const handleLogout = async () => {
+    clearOwnerCache(ownerId);
     await signOutUser();
     setUser(null);
+    setProjects([]);
     setActiveProjectId(null);
     setCurrentView('landing');
   };

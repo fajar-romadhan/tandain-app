@@ -364,6 +364,14 @@ begin
   else
     v_clean_names := coalesce(v_proj.selected_file_names, '[]'::jsonb);
     v_clean_ids := coalesce(v_proj.selected_photo_ids, '[]'::jsonb);
+    if greatest(jsonb_array_length(v_clean_names), jsonb_array_length(v_clean_ids)) > coalesce(v_proj.quota, 0) then
+      return jsonb_build_object(
+        'ok', false,
+        'code', 'QUOTA_EXCEEDED',
+        'quota', v_proj.quota,
+        'error', format('Pilihan melebihi kuota maksimal %s foto.', v_proj.quota)
+      );
+    end if;
   end if;
 
   v_next_locked := v_proj.locked or coalesce(p_locked, false);
@@ -395,7 +403,7 @@ begin
     selected_photo_ids = v_clean_ids,
     status = v_next_status,
     locked = v_next_locked,
-    active_selector_device_id = coalesce(nullif(btrim(p_active_selector_device_id), ''), active_selector_device_id),
+    active_selector_device_id = coalesce(left(nullif(btrim(p_active_selector_device_id), ''), 128), active_selector_device_id),
     submission_history = v_next_history,
     last_opened_at = v_now
   where id = v_proj.id;
