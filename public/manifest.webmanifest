@@ -1,0 +1,39 @@
+{
+  "name": "Tandain — Pilih Foto Klien & Sortir RAW",
+  "short_name": "Tandain",
+  "description": "Galeri pilih foto klien dari Google Drive & alat sortir salin RAW lokal dari chat WA (bisa offline di laptop).",
+  "start_url": "/?tool=raw",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#0071E3",
+  "lang": "id",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Sortir RAW dari Chat WA (Offline)",
+      "short_name": "Sortir RAW",
+      "url": "/?tool=raw",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Buka Halaman Utama",
+      "short_name": "Beranda",
+      "url": "/",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

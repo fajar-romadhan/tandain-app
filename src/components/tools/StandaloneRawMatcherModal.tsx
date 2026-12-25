@@ -22,8 +22,17 @@ import {
   Laptop,
   MessageCircle,
   MousePointer2,
+  WifiOff,
+  Download,
 } from 'lucide-react';
 import { Modal } from '../Modal';
+import {
+  canInstallPwa,
+  isPwaOfflineReady,
+  isStandaloneInstalled,
+  promptInstallPwa,
+  subscribePwaState,
+} from '../../services/pwa';
 import {
   isFileSystemAccessSupported,
   parsePhotoListFromText,
@@ -124,7 +133,29 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
   const [copiedLrFilter, setCopiedLrFilter] = useState(false);
   const [copiedMissing, setCopiedMissing] = useState(false);
   const [copiedLaptopLink, setCopiedLaptopLink] = useState(false);
+  const [isOffline, setIsOffline] = useState(() =>
+    typeof navigator !== 'undefined' ? !navigator.onLine : false,
+  );
+  const [installable, setInstallable] = useState(() => canInstallPwa());
+  const [offlineReady, setOfflineReady] = useState(() => isPwaOfflineReady());
+  const [installedApp, setInstalledApp] = useState(() => isStandaloneInstalled());
   const safariInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const syncNetwork = () => setIsOffline(!navigator.onLine);
+    window.addEventListener('online', syncNetwork);
+    window.addEventListener('offline', syncNetwork);
+    const unsubPwa = subscribePwaState(() => {
+      setInstallable(canInstallPwa());
+      setOfflineReady(isPwaOfflineReady());
+      setInstalledApp(isStandaloneInstalled());
+    });
+    return () => {
+      window.removeEventListener('online', syncNetwork);
+      window.removeEventListener('offline', syncNetwork);
+      unsubPwa();
+    };
+  }, []);
 
   const supported = isFileSystemAccessSupported();
   const isMobileDevice =
@@ -985,9 +1016,58 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
               >
                 <ShieldCheck size={15} color="#16A34A" style={{ flexShrink: 0 }} />
                 <span>
-                  <b>100% Aman:</b> File asli tidak dihapus & tidak diunggah. Bila browser menanyakan izin akses folder, klik <b>Izinkan</b>.
+                  <b>100% Aman &amp; Bisa Offline:</b> File asli tidak dihapus &amp; tidak diunggah. Bila browser menanyakan izin akses folder, klik <b>Izinkan</b>.
                 </span>
               </div>
+
+              {(isOffline || installable || (offlineReady && !installedApp)) && (
+                <div
+                  style={{
+                    marginTop: '10px',
+                    padding: '10px 12px',
+                    borderRadius: '12px',
+                    backgroundColor: isOffline ? '#FEF3C7' : '#F0F9FF',
+                    border: isOffline ? '1px solid #FCD34D' : '1px solid #BAE6FD',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '8px',
+                    fontSize: '12px',
+                    color: isOffline ? '#92400E' : '#0369A1',
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600 }}>
+                    <WifiOff size={14} style={{ flexShrink: 0 }} />
+                    {isOffline
+                      ? 'Mode Offline Aktif — Sortir & salin RAW tetap berjalan normal tanpa internet.'
+                      : installable
+                        ? 'Pasang Tandain di laptop agar bisa dipakai kapan saja tanpa internet.'
+                        : 'Siap dipakai offline di browser ini (tanpa kuota internet setelah halaman terbuka).'}
+                  </span>
+                  {installable && !installedApp && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        promptInstallPwa();
+                      }}
+                      className="pill-btn"
+                      style={{
+                        height: '32px',
+                        padding: '0 12px',
+                        fontSize: '11.5px',
+                        fontWeight: 700,
+                        backgroundColor: '#0071E3',
+                        color: '#FFFFFF',
+                        borderRadius: '999px',
+                        gap: '5px',
+                      }}
+                    >
+                      <Download size={12} /> Pasang ke Laptop
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </>
         )}
