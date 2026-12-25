@@ -83,6 +83,7 @@ export function App() {
 
   // --- UI ---
   const [currentView, setCurrentView] = useState<View>(() => (getInitialClientSlug() ? 'client' : 'landing'));
+  const [previewReturnView, setPreviewReturnView] = useState<'project_detail' | 'dashboard' | null>(null);
   const [dashboardTab, setDashboardTab] = useState<'projects' | 'settings'>('projects');
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -291,6 +292,25 @@ export function App() {
       setCurrentView('landing');
     }
   }, [authReady, user, currentView]);
+
+  // 4b. Sync browser/HP native Back button (popstate) so Preview returns cleanly
+  useEffect(() => {
+    const handlePopState = () => {
+      const slugNow = new URLSearchParams(window.location.search).get('p');
+      if (!slugNow && currentView === 'client') {
+        if (user && previewReturnView === 'project_detail' && activeProjectId) {
+          setCurrentView('project_detail');
+        } else if (user) {
+          setCurrentView('dashboard');
+        } else {
+          setCurrentView('landing');
+        }
+        setPreviewReturnView(null);
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [currentView, user, previewReturnView, activeProjectId]);
 
   // 5. Client gallery: load project by slug via server RPC (client_get_project)
   useEffect(() => {
@@ -623,13 +643,30 @@ export function App() {
   };
 
   /** Photographer previews their own gallery as the client sees it. */
-  const handleOpenClientView = (slug: string) => {
+  const handleOpenClientView = (slug: string, returnTo?: 'project_detail' | 'dashboard') => {
     const match = projects.find((p) => p.slug === slug || p.id === slug);
     if (!match) return;
+    setActiveProjectId(match.id);
+    setPreviewReturnView(returnTo || (currentView === 'project_detail' ? 'project_detail' : 'dashboard'));
     setClientProject(match);
     setClientAccessState('ready');
     setCurrentView('client');
     window.history.pushState({}, '', `${window.location.pathname}?p=${match.slug}`);
+  };
+
+  const handleBackFromPreview = () => {
+    window.history.pushState({}, '', window.location.pathname);
+    if (previewReturnView === 'project_detail' && (activeProjectId || clientProject?.id)) {
+      if (!activeProjectId && clientProject?.id) {
+        setActiveProjectId(clientProject.id);
+      }
+      setCurrentView('project_detail');
+      setPreviewReturnView(null);
+      return;
+    }
+    setDashboardTab('projects');
+    setCurrentView('dashboard');
+    setPreviewReturnView(null);
   };
 
   // ---------------------------------------------------------------------------
@@ -763,7 +800,7 @@ export function App() {
           onUpdateProject={handleUpdateProject}
           onDeleteProject={handleDeleteProject}
           onUpdateStudio={handleUpdateStudio}
-          onOpenClientView={handleOpenClientView}
+          onOpenClientView={(slug) => handleOpenClientView(slug, 'dashboard')}
           onOpenRawTool={() => setIsRawToolOpen(true)}
           onOpenLanding={handleOpenLanding}
           onOpenLogin={() => setIsAuthModalOpen(true)}
@@ -781,14 +818,19 @@ export function App() {
           onBack={handleOpenDashboard}
           onUpdateProject={handleUpdateProject}
           onSyncProjectFromServer={handleSyncProjectFromServer}
-          onOpenClientView={handleOpenClientView}
+          onOpenClientView={(slug) => handleOpenClientView(slug, 'project_detail')}
           onOpenRawTool={() => setIsRawToolOpen(true)}
           onDeleteProject={handleDeleteProject}
         />
       )}
 
       {currentView === 'client' && clientAccessState === 'pin_required' && !clientProject && (
-        <ClientPinModal studioName={clientPinStudioName} onVerifyPin={handleVerifyClientPin} />
+        <ClientPinModal
+          studioName={clientPinStudioName}
+          onVerifyPin={handleVerifyClientPin}
+          onBack={user ? handleOpenDashboard : handleOpenLanding}
+          backLabel={user ? 'Kembali ke Dashboard' : 'Kembali ke Beranda'}
+        />
       )}
 
       {currentView === 'client' && clientProject && (
@@ -798,6 +840,11 @@ export function App() {
           onUpdateSelections={handleClientUpdateSelections}
           onSubmitFinal={handleClientSubmitFinal}
           onTakeover={handleClientTakeover}
+          isOwnerPreview={isOwnerPreview}
+          onBackFromPreview={isOwnerPreview ? handleBackFromPreview : undefined}
+          backFromPreviewLabel={
+            previewReturnView === 'project_detail' ? 'Kembali ke Detail Project' : 'Kembali ke Dashboard'
+          }
           onBackToDashboard={isOwnerPreview ? handleOpenDashboard : undefined}
         />
       )}
@@ -827,22 +874,32 @@ export function App() {
           </span>
           <h1 style={{ fontSize: '19px', fontWeight: 700, color: 'var(--text)' }}>
             {clientAccessState === 'not_found'
-              ? 'Galeri tidak ditemukan'
+              ? 'Galeri nggak ketemu nih'
               : clientAccessState === 'expired'
-                ? 'Masa aktif galeri telah berakhir'
+                ? 'Masa aktif galeri udah habis'
                 : clientAccessState === 'error'
-                  ? 'Gagal membuka galeri'
-                  : 'Membuka galeri...'}
+                  ? 'Gagal buka galeri'
+                  : 'Lagi buka galeri...'}
           </h1>
           {clientAccessState === 'not_found' && (
             <p style={{ fontSize: '14px', color: 'var(--text-secondary)', maxWidth: '340px', lineHeight: 1.5 }}>
-              Link galeri mungkin salah atau sudah dihapus. Hubungi fotografer kamu untuk meminta link terbaru.
+              Link galeri mungkin salah ketik atau udah dihapus. Coba chat fotografermu buat minta link terbaru ya.
             </p>
           )}
           {(clientAccessState === 'expired' || clientAccessState === 'error') && (
             <p style={{ fontSize: '14px', color: 'var(--text-secondary)', maxWidth: '360px', lineHeight: 1.5 }}>
-              {clientLoadError || 'Hubungi fotografer kamu untuk informasi lebih lanjut.'}
+              {clientLoadError || 'Coba hubungi fotografermu untuk info lebih lanjut ya.'}
             </p>
+          )}
+          {clientAccessState !== 'loading' && (
+            <button
+              type="button"
+              onClick={user ? handleOpenDashboard : handleOpenLanding}
+              className="pill-btn pill-btn-secondary"
+              style={{ marginTop: '10px', height: '42px', padding: '0 18px', fontSize: '13.5px', fontWeight: 700 }}
+            >
+              ← {user ? 'Kembali ke Dashboard' : 'Kembali ke Beranda'}
+            </button>
           )}
         </div>
       )}

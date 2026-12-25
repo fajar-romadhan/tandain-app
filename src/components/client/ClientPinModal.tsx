@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Lock, ArrowRight, Loader2, Eye, EyeOff } from 'lucide-react';
+import { Lock, ArrowLeft, ArrowRight, Loader2, Eye, EyeOff } from 'lucide-react';
 
 interface ClientPinModalProps {
   studioName?: string;
@@ -9,9 +9,16 @@ interface ClientPinModalProps {
     remainingAttempts?: number;
     retryAfterSeconds?: number;
   }>;
+  onBack?: () => void;
+  backLabel?: string;
 }
 
-export const ClientPinModal: React.FC<ClientPinModalProps> = ({ studioName, onVerifyPin }) => {
+export const ClientPinModal: React.FC<ClientPinModalProps> = ({
+  studioName,
+  onVerifyPin,
+  onBack,
+  backLabel = 'Kembali',
+}) => {
   const [pinInput, setPinInput] = useState('');
   const [showPin, setShowPin] = useState(false);
   const [error, setError] = useState('');
@@ -166,6 +173,17 @@ export const ClientPinModal: React.FC<ClientPinModalProps> = ({ studioName, onVe
               </>
             )}
           </button>
+
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="pill-btn pill-btn-ghost"
+              style={{ width: '100%', height: '42px', marginTop: '10px', fontSize: '13.5px', justifyContent: 'center', gap: '6px' }}
+            >
+              <ArrowLeft size={15} /> {backLabel}
+            </button>
+          )}
         </form>
 
         <div style={{ marginTop: '24px', paddingTop: '16px', borderTop: '1px solid var(--border-light)' }}>

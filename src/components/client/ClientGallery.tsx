@@ -5,6 +5,7 @@ import {
   SlidersHorizontal,
   Layers,
   Lock,
+  ArrowLeft,
   ArrowRight,
   ShieldAlert,
   ShieldCheck,
@@ -12,6 +13,7 @@ import {
   Loader2,
   Columns2,
   X,
+  Eye,
 } from 'lucide-react';
 import { ClientLightbox } from './ClientLightbox';
 import { ClientSwipeMode } from './ClientSwipeMode';
@@ -30,6 +32,9 @@ interface ClientGalleryProps {
   onUpdateSelections: (fileNames: string[]) => void;
   onSubmitFinal: () => Promise<CloudWriteResult>;
   onTakeover?: () => void;
+  isOwnerPreview?: boolean;
+  onBackFromPreview?: () => void;
+  backFromPreviewLabel?: string;
   onBackToDashboard?: () => void;
 }
 
@@ -39,6 +44,9 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
   onUpdateSelections,
   onSubmitFinal,
   onTakeover,
+  isOwnerPreview = false,
+  onBackFromPreview,
+  backFromPreviewLabel = 'Kembali ke Detail Project',
   onBackToDashboard,
 }) => {
   // View states
@@ -61,6 +69,7 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
   const [burstPhotoId, setBurstPhotoId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadToast, setDownloadToast] = useState<string | null>(null);
+  const [showTakeoverConfirm, setShowTakeoverConfirm] = useState(false);
   const deviceId = getDeviceId();
   const isCurrentDeviceSelector = !project.activeSelectorDeviceId || project.activeSelectorDeviceId === deviceId;
   const activeStudioName = project.studioName || studio.studioName || 'Studio Fotografi';
@@ -215,30 +224,106 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
 
   return (
     <div style={{ minHeight: '100dvh', backgroundColor: 'var(--bg)', paddingBottom: '16px' }}>
-      {/* Read-Only / Other Device Warning Banner */}
+      {/* Dedicated Photographer Preview Bar (Clear Back Button on HP & Laptop!) */}
+      {isOwnerPreview && (onBackFromPreview || onBackToDashboard) && (
+        <div
+          style={{
+            backgroundColor: '#111827',
+            color: '#FFFFFF',
+            padding: 'max(10px, env(safe-area-inset-top)) 14px 10px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '8px',
+            borderBottom: '1px solid rgba(255, 255, 255, 0.12)',
+          }}
+        >
+          <button
+            type="button"
+            onClick={onBackFromPreview || onBackToDashboard}
+            style={{
+              height: '36px',
+              padding: '0 13px',
+              borderRadius: '9999px',
+              backgroundColor: '#FFFFFF',
+              color: '#111827',
+              fontSize: '12.5px',
+              fontWeight: 800,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <ArrowLeft size={15} /> {backFromPreviewLabel}
+          </button>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                fontSize: '11.5px',
+                fontWeight: 700,
+                color: '#93C5FD',
+                backgroundColor: 'rgba(59, 130, 246, 0.18)',
+                padding: '4px 10px',
+                borderRadius: '9999px',
+              }}
+            >
+              <Eye size={13} /> Mode Preview Fotografer
+            </span>
+            {onBackFromPreview && onBackToDashboard && backFromPreviewLabel !== 'Kembali ke Dashboard' && (
+              <button
+                type="button"
+                onClick={onBackToDashboard}
+                style={{
+                  height: '32px',
+                  padding: '0 10px',
+                  borderRadius: '9999px',
+                  backgroundColor: 'rgba(255, 255, 255, 0.12)',
+                  color: '#E5E7EB',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                }}
+              >
+                Dashboard
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Read-Only / Other Device Warning Banner (With 2-Step Confirmation Poka-Yoke) */}
       {!isCurrentDeviceSelector && !project.locked && (
         <div
           style={{
             backgroundColor: '#FFF4E5',
             borderBottom: '1px solid #FFE0B2',
-            padding: '12px 16px',
+            padding: '10px 16px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: '12px',
+            flexWrap: 'wrap',
+            gap: '10px',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <ShieldAlert size={20} color="#B25E00" />
-            <p style={{ fontSize: '13px', color: '#B25E00', fontWeight: 500 }}>
-              HP lain lagi milih nih 👀 Kamu sekarang dalam mode lihat saja.
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 220px' }}>
+            <ShieldAlert size={19} color="#B25E00" style={{ flexShrink: 0 }} />
+            <p style={{ fontSize: '13px', color: '#92400E', fontWeight: 600, lineHeight: 1.45 }}>
+              {isOwnerPreview
+                ? 'Klien lagi milih di HP-nya nih 👀 Kamu di mode lihat saja ya biar nggak ganggu klien.'
+                : 'HP lain lagi milih nih 👀 Kamu sekarang di mode lihat saja biar pilihan nggak saling timpa.'}
             </p>
           </div>
-          {onTakeover && (
+          {onTakeover && !isOwnerPreview && (
             <button
-              onClick={onTakeover}
+              type="button"
+              onClick={() => setShowTakeoverConfirm(true)}
               className="pill-btn pill-btn-primary"
-              style={{ height: '32px', fontSize: '12px', padding: '0 12px' }}
+              style={{ height: '36px', fontSize: '12.5px', padding: '0 14px', flexShrink: 0 }}
             >
               Ambil Alih
             </button>
@@ -251,7 +336,7 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
         style={{
           backgroundColor: 'var(--surface)',
           borderBottom: '1px solid var(--border-light)',
-          padding: 'max(14px, env(safe-area-inset-top)) 16px 12px',
+          padding: isOwnerPreview ? '12px 16px' : 'max(14px, env(safe-area-inset-top)) 16px 12px',
           position: 'sticky',
           top: 0,
           zIndex: 100,
@@ -299,18 +384,8 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
             </h1>
           </div>
 
-          {/* Quick Actions */}
+          {/* Quick Actions (Authentic Client View — Back bar is dedicated at top for Preview) */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            {onBackToDashboard && (
-              <button
-                onClick={onBackToDashboard}
-                className="pill-btn pill-btn-secondary"
-                style={{ height: '40px', fontSize: '13px' }}
-              >
-                Dashboard FG
-              </button>
-            )}
-
             {project.photos.length >= 2 && (
               <button
                 type="button"
@@ -1043,6 +1118,87 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
         onRemovePhoto={(fn) => handleTogglePhoto(fn)}
         onSubmitFinal={onSubmitFinal}
       />
+
+      {/* 2-Step Takeover Confirmation Modal (Prevents accidental kick of another family member!) */}
+      {showTakeoverConfirm && onTakeover && (
+        <div
+          onClick={() => setShowTakeoverConfirm(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 2500,
+            backgroundColor: 'rgba(10, 12, 18, 0.58)',
+            backdropFilter: 'blur(6px)',
+            WebkitBackdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '20px',
+            animation: 'fadeIn 0.16s ease-out',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="raw-util-reveal"
+            style={{
+              width: '100%',
+              maxWidth: '400px',
+              backgroundColor: '#FFFFFF',
+              borderRadius: '22px',
+              padding: '22px',
+              boxShadow: '0 24px 60px rgba(0, 0, 0, 0.28)',
+              border: '1px solid rgba(0, 0, 0, 0.08)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
+              <div
+                style={{
+                  width: '40px',
+                  height: '40px',
+                  borderRadius: '12px',
+                  backgroundColor: '#FFF4E5',
+                  color: '#D97706',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <ShieldAlert size={20} />
+              </div>
+              <h3 style={{ fontSize: '16.5px', fontWeight: 800, color: '#1D1D1F', margin: 0 }}>
+                Lanjut pilih dari HP ini?
+              </h3>
+            </div>
+            <p style={{ fontSize: '13.5px', color: '#4B5563', lineHeight: 1.55, marginBottom: '16px' }}>
+              HP lain yang lagi milih bakal pindah ke mode lihat saja biar pilihan kalian nggak saling timpa. Tenang, <b>semua foto yang udah kepilih tetap aman tersimpan</b> kok!
+            </p>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => setShowTakeoverConfirm(false)}
+                className="pill-btn pill-btn-secondary"
+                style={{ flex: '1 1 120px', height: '44px', fontSize: '13.5px', fontWeight: 700 }}
+              >
+                Batal (Lihat Saja)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowTakeoverConfirm(false);
+                  onTakeover();
+                  setDownloadToast('✓ Kendali pindah ke HP ini — yuk lanjut pilih foto!');
+                  setTimeout(() => setDownloadToast(null), 2800);
+                }}
+                className="pill-btn pill-btn-primary"
+                style={{ flex: '1 1 150px', height: '44px', fontSize: '13.5px', fontWeight: 700 }}
+              >
+                Ya, Lanjut di HP Ini
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Floating Download HD Toast Notification */}
       {downloadToast && (
