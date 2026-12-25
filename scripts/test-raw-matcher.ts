@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {
   parsePhotoListFromText,
   matchLocalFilesFromList,
+  indexSourceFilesFromList,
+  matchFromSourceIndex,
 } from '../src/services/rawMatcher.ts';
 import { formatAsLightroomFilter } from '../src/services/exportList.ts';
 import { findDuplicatePhotoNames, resolveSelectedPhotos } from '../src/services/photoIdentity.ts';
@@ -173,6 +175,36 @@ Foto pilihan tahun 2026 ini ya kak:
       } as any);
       assert.equal(selectedById.length, 1);
       assert.equal(selectedById[0].id, 'drive_id_camB');
+    },
+  },
+  {
+    name: '11. Format daftar berurut Ryan Eko (19. 6387) & auto-detect multi-kamera (ARW + CR3 + JPG) via SourceFolderIndex',
+    run: () => {
+      const list = `19.  6387
+20.  6396
+21.  6397
+22.  IMG_6419`;
+      const parsed = parsePhotoListFromText(list);
+      assert.equal(parsed.tokens.length, 4);
+      assert.deepEqual([...parsed.tokens].sort(), ['6387', '6396', '6397', 'IMG_6419']);
+
+      const folder = [
+        fakeFile('RYN06387.ARW', 'RAW/Sony/RYN06387.ARW'),
+        fakeFile('RYN06396.ARW', 'RAW/Sony/RYN06396.ARW'),
+        fakeFile('RYN16397.ARW', 'RAW/Sony/RYN16397.ARW'),
+        fakeFile('_MG_6419.CR3', 'RAW/Canon/_MG_6419.CR3'),
+        fakeFile('RYN06387.JPG', 'RAW/Preview/RYN06387.JPG'),
+      ];
+      const idx = indexSourceFilesFromList(folder);
+      assert.equal(idx.folderName, 'RAW');
+      assert.equal(idx.rawCount, 4);
+      assert.equal(idx.jpgCount, 1);
+      assert.equal(idx.extensionCounts[0].ext, 'ARW');
+      assert.equal(idx.extensionCounts[0].count, 3);
+
+      const scan = matchFromSourceIndex(idx, parsed.tokens, 'raw', { allowNumberSuffixMatch: true });
+      assert.equal(scan.matched.length, 4);
+      assert.equal(scan.missing.length, 0);
     },
   },
 ];

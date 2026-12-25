@@ -804,8 +804,137 @@ a {
   .tour-step-next,
   .tour-step-prev,
   .tour-tip-box,
-  .tour-progress-fill {
+  .tour-progress-fill,
+  .raw-util-card,
+  .raw-util-log-row,
+  .raw-util-progress-bar,
+  .raw-util-reveal,
+  .raw-util-chip {
     animation: none !important;
     transition: opacity 0.15s ease !important;
   }
+}
+
+/* ==========================================================
+   SMART RAW UTILITY (2026 LIQUID GLASS COMPACT WORKSPACE)
+   ========================================================== */
+
+@keyframes rawUtilReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.99);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes rawLogRowIn {
+  0% {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes rawProgressShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.raw-util-folder-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 26px minmax(0, 1fr);
+  align-items: stretch;
+  gap: 8px;
+}
+
+@media (max-width: 560px) {
+  .raw-util-folder-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .raw-util-folder-arrow {
+    display: none !important;
+  }
+}
+
+.raw-util-card {
+  position: relative;
+  border-radius: 16px;
+  padding: 13px 14px;
+  text-align: left;
+  width: 100%;
+  min-width: 0;
+  cursor: pointer;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(248, 249, 252, 0.94) 100%);
+  border: 1.5px dashed rgba(0, 0, 0, 0.14);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.03), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transition:
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.2s ease,
+    box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    background 0.2s ease;
+}
+
+.raw-util-card:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: rgba(0, 113, 227, 0.5);
+  box-shadow: 0 8px 22px rgba(0, 113, 227, 0.1), inset 0 1px 0 rgba(255, 255, 255, 1);
+}
+
+.raw-util-card:active:not(:disabled) {
+  transform: translateY(0) scale(0.985);
+}
+
+.raw-util-card.is-ready {
+  border-style: solid;
+  border-color: rgba(22, 163, 74, 0.32);
+  background: linear-gradient(180deg, #FFFFFF 0%, #F4FBF6 100%);
+  box-shadow: 0 4px 14px rgba(22, 163, 74, 0.08), inset 0 1px 0 rgba(255, 255, 255, 1);
+}
+
+.raw-util-card.is-dest-ready {
+  border-style: solid;
+  border-color: rgba(0, 113, 227, 0.34);
+  background: linear-gradient(180deg, #FFFFFF 0%, #F3F8FF 100%);
+  box-shadow: 0 4px 14px rgba(0, 113, 227, 0.09), inset 0 1px 0 rgba(255, 255, 255, 1);
+}
+
+.raw-util-card:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.raw-util-reveal {
+  animation: rawUtilReveal 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.raw-util-log-row {
+  animation: rawLogRowIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.raw-util-chip {
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.18s ease;
+}
+
+.raw-util-progress-bar {
+  background: linear-gradient(90deg, #0071E3 0%, #38BDF8 50%, #0071E3 100%);
+  background-size: 200% 100%;
+  animation: rawProgressShimmer 2.2s linear infinite;
+  transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.raw-util-progress-bar.is-done {
+  background: linear-gradient(90deg, #16A34A 0%, #22C55E 100%);
+  animation: none;
+}
+
+.raw-util-progress-bar.is-warn {
+  background: linear-gradient(90deg, #D97706 0%, #F59E0B 100%);
+  animation: none;
 }

@@ -277,7 +277,7 @@ export const parsePhotoListFromText = (rawText: string): ParsedPhotoList => {
 // DUPLICATE-SAFE FILE INDEXING (preserves relative paths across subfolders)
 // ─────────────────────────────────────────────────────────────────────────────
 
-interface IndexedFile {
+export interface IndexedFile {
   file: File;
   name: string;
   lowerName: string;
@@ -291,6 +291,216 @@ interface IndexedFile {
   relativePath: string;
   folderLabel: string;
 }
+
+export interface SourceFolderIndex {
+  folderName: string;
+  dirHandle?: FileSystemDirectoryHandle;
+  files: IndexedFile[];
+  totalSeenFiles: number;
+  rawCount: number;
+  jpgCount: number;
+  extensionCounts: Array<{ ext: string; count: number; isRaw: boolean }>;
+  skippedDeepFolders: string[];
+  unreadableFileCount: number;
+}
+
+export interface DestinationFolderChoice {
+  dirHandle: FileSystemDirectoryHandle;
+  folderName: string;
+}
+
+export interface CopyFileEvent {
+  type: 'copied' | 'verified_mismatch' | 'error' | 'aborted';
+  fileName: string;
+  relativePath: string;
+  outName: string;
+  size: number;
+  index: number;
+  total: number;
+  detail?: string;
+}
+
+const summarizeSourceIndex = (
+  folderName: string,
+  files: IndexedFile[],
+  totalSeenFiles: number,
+  skippedDeepFolders: string[],
+  unreadableFileCount: number,
+  dirHandle?: FileSystemDirectoryHandle,
+): SourceFolderIndex => {
+  const extMap = new Map<string, { count: number; isRaw: boolean }>();
+  let rawCount = 0;
+  let jpgCount = 0;
+
+  for (const item of files) {
+    if (item.isRaw) rawCount++;
+    if (item.isJpg) jpgCount++;
+    const upperExt = item.extension.toUpperCase();
+    const cur = extMap.get(upperExt);
+    if (cur) cur.count++;
+    else extMap.set(upperExt, { count: 1, isRaw: item.isRaw });
+  }
+
+  const extensionCounts = Array.from(extMap.entries())
+    .map(([ext, meta]) => ({ ext, count: meta.count, isRaw: meta.isRaw }))
+    .sort((a, b) => {
+      if (a.isRaw !== b.isRaw) return a.isRaw ? -1 : 1;
+      return b.count - a.count;
+    });
+
+  return {
+    folderName,
+    dirHandle,
+    files,
+    totalSeenFiles,
+    rawCount,
+    jpgCount,
+    extensionCounts,
+    skippedDeepFolders,
+    unreadableFileCount,
+  };
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ONE-SHOT SOURCE FOLDER INDEXING (instant live matching without re-scanning)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const pickAndIndexSourceFolderChrome = async (
+  onScanTick?: (seenFiles: number, eligibleFiles: number) => void,
+  options?: { maxDepth?: number },
+): Promise<SourceFolderIndex> => {
+  if (!isFileSystemAccessSupported()) {
+    throw new Error('Browser belum mendukung. Buka di Google Chrome atau Microsoft Edge di laptop ya!');
+  }
+
+  // @ts-expect-error showDirectoryPicker is available in Chrome/Edge
+  const dirHandle: FileSystemDirectoryHandle = await window.showDirectoryPicker({
+    mode: 'read',
+    id: 'tandain_raw_source',
+  });
+
+  const indexed: IndexedFile[] = [];
+  const skippedDeepFolders: string[] = [];
+  let unreadableFileCount = 0;
+  let totalSeenFiles = 0;
+  const maxDepth = options?.maxDepth ?? 10;
+
+  async function walk(handle: FileSystemDirectoryHandle, prefix: string, depth: number) {
+    try {
+      for await (const [, entry] of (handle as any).entries()) {
+        if (entry.kind === 'file') {
+          if (isHiddenOrSystemFile(entry.name)) continue;
+          totalSeenFiles++;
+          if (!isEligibleExtension(entry.name, 'both')) continue;
+          try {
+            const f: File = await entry.getFile();
+            const rel = prefix ? `${prefix}/${f.name}` : f.name;
+            indexed.push(buildIndexedFile(f, rel));
+            if (indexed.length % 40 === 0) {
+              onScanTick?.(totalSeenFiles, indexed.length);
+            }
+          } catch {
+            unreadableFileCount++;
+          }
+        } else if (entry.kind === 'directory') {
+          const dirLower = String(entry.name || '').toLowerCase();
+          if (dirLower.startsWith('.') || SYSTEM_IGNORED_DIRS.has(dirLower)) continue;
+          const nextPrefix = prefix ? `${prefix}/${entry.name}` : entry.name;
+          if (depth < maxDepth) {
+            await walk(entry, nextPrefix, depth + 1);
+          } else {
+            skippedDeepFolders.push(nextPrefix);
+          }
+        }
+      }
+    } catch {
+      unreadableFileCount++;
+    }
+  }
+
+  await walk(dirHandle, '', 0);
+  onScanTick?.(totalSeenFiles, indexed.length);
+
+  return summarizeSourceIndex(
+    dirHandle.name || 'Folder Sumber',
+    indexed,
+    totalSeenFiles,
+    skippedDeepFolders,
+    unreadableFileCount,
+    dirHandle,
+  );
+};
+
+export const indexSourceFilesFromList = (fileList: FileList | File[]): SourceFolderIndex => {
+  const allFiles = Array.from(fileList);
+  const indexed: IndexedFile[] = [];
+  let totalSeenFiles = 0;
+  let rootName = 'Folder Sumber';
+
+  for (const f of allFiles) {
+    if (isHiddenOrSystemFile(f.name)) continue;
+    const rel: string = (f as any).webkitRelativePath || f.name;
+    const segments = rel.split('/').filter(Boolean);
+    if (segments.length > 1 && rootName === 'Folder Sumber') {
+      rootName = segments[0];
+    }
+    if (segments.some((seg) => seg.startsWith('.') || SYSTEM_IGNORED_DIRS.has(seg.toLowerCase()))) {
+      continue;
+    }
+    totalSeenFiles++;
+    if (!isEligibleExtension(f.name, 'both')) continue;
+    indexed.push(buildIndexedFile(f, rel));
+  }
+
+  return summarizeSourceIndex(rootName, indexed, totalSeenFiles, [], 0);
+};
+
+export const matchFromSourceIndex = (
+  source: SourceFolderIndex,
+  selectedTokens: string[],
+  targetTypes: RawTargetTypes,
+  options?: { allowNumberSuffixMatch?: boolean },
+): ScanResult => {
+  return matchFilesFromIndex(
+    source.files,
+    selectedTokens,
+    targetTypes,
+    undefined,
+    options?.allowNumberSuffixMatch ?? true,
+    {
+      totalScannedOverride: source.totalSeenFiles,
+      skippedDeepFolders: source.skippedDeepFolders,
+      unreadableFileCount: source.unreadableFileCount,
+    },
+  );
+};
+
+export const pickDestinationFolderChrome = async (): Promise<DestinationFolderChoice> => {
+  if (!isFileSystemAccessSupported()) {
+    throw new Error('Salin langsung ke folder hanya didukung di Google Chrome atau Microsoft Edge desktop.');
+  }
+  // @ts-expect-error showDirectoryPicker is available in Chrome/Edge
+  const dirHandle: FileSystemDirectoryHandle = await window.showDirectoryPicker({
+    mode: 'readwrite',
+    id: 'tandain_raw_dest',
+  });
+  return {
+    dirHandle,
+    folderName: dirHandle.name || 'Folder Tujuan',
+  };
+};
+
+export const checkIsSameDirectory = async (
+  sourceHandle?: FileSystemDirectoryHandle,
+  destHandle?: FileSystemDirectoryHandle,
+): Promise<boolean> => {
+  if (!sourceHandle || !destHandle) return false;
+  try {
+    return await sourceHandle.isSameEntry(destHandle);
+  } catch {
+    return false;
+  }
+};
 
 const isHiddenOrSystemFile = (fileName: string): boolean => {
   const lower = fileName.toLowerCase();
@@ -614,6 +824,8 @@ export interface DirectCopyResult {
   verifiedCount: number;
   unverifiedFiles: string[];
   errors: string[];
+  aborted?: boolean;
+  forcedSafeSubfolder?: boolean;
 }
 
 const buildSafeTargetFileName = (item: MatchedFile, usedNamesInDir: Set<string>): string => {
@@ -633,23 +845,39 @@ const buildSafeTargetFileName = (item: MatchedFile, usedNamesInDir: Set<string>)
   return candidate;
 };
 
-export const copyMatchedToFolderStream = async (
-  matched: MatchedFile[],
-  folderLabel: string,
-  options?: { splitByFormat?: boolean },
-  onProgress?: (progress: CopyProgress) => void,
-): Promise<DirectCopyResult> => {
-  if (!isFileSystemAccessSupported()) {
-    throw new Error('Salin langsung ke folder hanya didukung di Google Chrome atau Microsoft Edge desktop.');
-  }
-
-  // @ts-expect-error showDirectoryPicker available in Chrome/Edge
-  const destRootHandle = await window.showDirectoryPicker({ mode: 'readwrite', id: 'tandain_dest_folder' });
-
-  const cleanLabel = (folderLabel || 'Pilihan').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40);
+export const buildAutoSubfolderName = (folderLabel: string): string => {
+  const cleanLabel = (folderLabel || 'Pilihan').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40) || 'Pilihan';
   const nowStr = new Date().toISOString().split('T')[0];
-  const destFolderName = `TANDAIN_${cleanLabel}_${nowStr}`;
-  const destDirHandle = await (destRootHandle as any).getDirectoryHandle(destFolderName, { create: true });
+  return `TANDAIN_${cleanLabel}_${nowStr}`;
+};
+
+export const copyMatchedToHandleStream = async (
+  matched: MatchedFile[],
+  destRootHandle: FileSystemDirectoryHandle,
+  options?: {
+    createSubfolder?: boolean;
+    folderLabel?: string;
+    splitByFormat?: boolean;
+    sourceHandle?: FileSystemDirectoryHandle;
+    signal?: AbortSignal;
+  },
+  onProgress?: (progress: CopyProgress) => void,
+  onFileEvent?: (event: CopyFileEvent) => void,
+): Promise<DirectCopyResult> => {
+  const wantsSubfolder = options?.createSubfolder !== false;
+  const sameDir = await checkIsSameDirectory(options?.sourceHandle, destRootHandle);
+  // Poka-Yoke: never overwrite files in-place if user chose Source === Destination without subfolder
+  const forcedSafeSubfolder = !wantsSubfolder && sameDir;
+  const useSubfolder = wantsSubfolder || forcedSafeSubfolder;
+
+  const autoSubfolder = buildAutoSubfolderName(options?.folderLabel || 'Pilihan');
+  const destFolderName = useSubfolder
+    ? `${destRootHandle.name}/${autoSubfolder}`
+    : destRootHandle.name;
+
+  const destDirHandle = useSubfolder
+    ? await (destRootHandle as any).getDirectoryHandle(autoSubfolder, { create: true })
+    : destRootHandle;
 
   let rawSubDir: any = null;
   let jpgSubDir: any = null;
@@ -667,8 +895,24 @@ export const copyMatchedToFolderStream = async (
   const unverifiedFiles: string[] = [];
   let copiedCount = 0;
   let verifiedCount = 0;
+  let aborted = false;
 
   for (let i = 0; i < matched.length; i++) {
+    if (options?.signal?.aborted) {
+      aborted = true;
+      onFileEvent?.({
+        type: 'aborted',
+        fileName: matched[i].name,
+        relativePath: matched[i].relativePath,
+        outName: matched[i].name,
+        size: 0,
+        index: i,
+        total: matched.length,
+        detail: `Dihentikan pengguna setelah ${copiedCount} file tersalin.`,
+      });
+      break;
+    }
+
     const item = matched[i];
     onProgress?.({
       current: i + 1,
@@ -701,32 +945,91 @@ export const copyMatchedToFolderStream = async (
 
       // Post-copy integrity check: verify destination file size matches source.size
       const writtenFile: File = await newHandle.getFile();
+      copiedCount++;
       if (writtenFile.size === item.size) {
         verifiedCount++;
+        onFileEvent?.({
+          type: 'copied',
+          fileName: item.name,
+          relativePath: item.relativePath,
+          outName,
+          size: item.size,
+          index: i + 1,
+          total: matched.length,
+        });
       } else {
-        unverifiedFiles.push(`${outName} (asli ${item.size} B vs hasil ${writtenFile.size} B)`);
+        const detail = `ukuran asli ${item.size} B vs hasil ${writtenFile.size} B`;
+        unverifiedFiles.push(`${outName} (${detail})`);
+        onFileEvent?.({
+          type: 'verified_mismatch',
+          fileName: item.name,
+          relativePath: item.relativePath,
+          outName,
+          size: writtenFile.size,
+          index: i + 1,
+          total: matched.length,
+          detail,
+        });
       }
-      copiedCount++;
     } catch (err: any) {
       if (writable && typeof writable.abort === 'function') {
         await writable.abort().catch(() => {});
       }
-      errors.push(`Gagal menyalin ${item.relativePath}: ${err?.message || err}`);
+      const errDetail = String(err?.message || err);
+      errors.push(`Gagal menyalin ${item.relativePath}: ${errDetail}`);
+      onFileEvent?.({
+        type: 'error',
+        fileName: item.name,
+        relativePath: item.relativePath,
+        outName: item.name,
+        size: item.size,
+        index: i + 1,
+        total: matched.length,
+        detail: errDetail,
+      });
     }
   }
 
   onProgress?.({
-    current: matched.length,
+    current: aborted ? copiedCount : matched.length,
     total: matched.length,
     currentFileName: destFolderName,
-    statusText:
-      errors.length === 0 && unverifiedFiles.length === 0
+    statusText: aborted
+      ? `Dihentikan: ${copiedCount} dari ${matched.length} file sempat tersalin ke ${destFolderName}.`
+      : errors.length === 0 && unverifiedFiles.length === 0
         ? `Selesai! ${copiedCount} file disalin & terverifikasi utuh ke ${destFolderName}.`
         : `Selesai dengan catatan: ${copiedCount}/${matched.length} disalin (${errors.length} gagal, ${unverifiedFiles.length} ukuran beda).`,
     phase: 'done',
   });
 
-  return { destFolderName, copiedCount, verifiedCount, unverifiedFiles, errors };
+  return {
+    destFolderName,
+    copiedCount,
+    verifiedCount,
+    unverifiedFiles,
+    errors,
+    aborted,
+    forcedSafeSubfolder,
+  };
+};
+
+export const copyMatchedToFolderStream = async (
+  matched: MatchedFile[],
+  folderLabel: string,
+  options?: { splitByFormat?: boolean; createSubfolder?: boolean },
+  onProgress?: (progress: CopyProgress) => void,
+): Promise<DirectCopyResult> => {
+  const dest = await pickDestinationFolderChrome();
+  return copyMatchedToHandleStream(
+    matched,
+    dest.dirHandle,
+    {
+      createSubfolder: options?.createSubfolder !== false,
+      folderLabel,
+      splitByFormat: options?.splitByFormat,
+    },
+    onProgress,
+  );
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
