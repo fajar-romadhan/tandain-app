@@ -840,117 +840,123 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
               </div>
             </div>
 
-            {/* STEP 2: SIMPLE FORMAT CHOICE */}
-            <div>
-              <label style={{ display: 'block', fontSize: '13.5px', fontWeight: 700, marginBottom: '6px', color: 'var(--text)' }}>
-                2. Jenis File yang Mau Diambil
-              </label>
-              <div style={{ display: 'flex', gap: '8px' }}>
-                {(
-                  [
-                    { id: 'raw', label: 'RAW Saja' },
-                    { id: 'jpg', label: 'JPG Saja' },
-                    { id: 'both', label: 'RAW + JPG' },
-                  ] as const
-                ).map((opt) => (
+            {/* STEP 2: SIMPLE FORMAT CHOICE — hanya tampil di Laptop/PC (di HP fokus rapikan chat WA -> Filter Lightroom / TXT) */}
+            {!isMobileDevice && (
+              <>
+                <div>
+                  <label style={{ display: 'block', fontSize: '13.5px', fontWeight: 700, marginBottom: '6px', color: 'var(--text)' }}>
+                    2. Jenis File yang Mau Diambil
+                  </label>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    {(
+                      [
+                        { id: 'raw', label: 'RAW Saja' },
+                        { id: 'jpg', label: 'JPG Saja' },
+                        { id: 'both', label: 'RAW + JPG' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setTargetTypes(opt.id)}
+                        style={{
+                          flex: 1,
+                          height: '42px',
+                          borderRadius: '12px',
+                          fontSize: '13px',
+                          fontWeight: 700,
+                          border: targetTypes === opt.id ? '2px solid var(--accent)' : '1px solid var(--border)',
+                          backgroundColor: targetTypes === opt.id ? 'rgba(0, 122, 255, 0.1)' : 'var(--surface)',
+                          color: targetTypes === opt.id ? 'var(--accent)' : 'var(--text-secondary)',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* OPTIONAL ADVANCED SETTINGS (Collapsed by default for simplicity) */}
+                <div style={{ borderRadius: '12px', border: '1px solid var(--border-light)', backgroundColor: '#FAFAFC', overflow: 'hidden' }}>
                   <button
-                    key={opt.id}
                     type="button"
-                    onClick={() => setTargetTypes(opt.id)}
+                    onClick={() => setShowAdvanced((v) => !v)}
                     style={{
-                      flex: 1,
-                      height: '42px',
-                      borderRadius: '12px',
-                      fontSize: '13px',
-                      fontWeight: 700,
-                      border: targetTypes === opt.id ? '2px solid var(--accent)' : '1px solid var(--border)',
-                      backgroundColor: targetTypes === opt.id ? 'rgba(0, 122, 255, 0.1)' : 'var(--surface)',
-                      color: targetTypes === opt.id ? 'var(--accent)' : 'var(--text-secondary)',
+                      width: '100%',
+                      padding: '10px 12px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '8px',
+                      fontSize: '12.5px',
+                      fontWeight: 600,
+                      color: 'var(--text-secondary)',
                       cursor: 'pointer',
+                      textAlign: 'left',
                     }}
                   >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* OPTIONAL ADVANCED SETTINGS (Collapsed by default for simplicity) */}
-            <div style={{ borderRadius: '12px', border: '1px solid var(--border-light)', backgroundColor: '#FAFAFC', overflow: 'hidden' }}>
-              <button
-                type="button"
-                onClick={() => setShowAdvanced((v) => !v)}
-                style={{
-                  width: '100%',
-                  padding: '10px 12px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  fontSize: '12.5px',
-                  fontWeight: 600,
-                  color: 'var(--text-secondary)',
-                  cursor: 'pointer',
-                }}
-              >
-                <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <SlidersHorizontal size={14} /> Pengaturan Tambahan (Nama Folder & Opsi) — Opsional
-                </span>
-                {showAdvanced ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-              </button>
-
-              {showAdvanced && (
-                <div style={{ padding: '0 12px 12px', display: 'flex', flexDirection: 'column', gap: '10px', borderTop: '1px solid var(--border-light)', paddingTop: '10px' }}>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, marginBottom: '5px', color: 'var(--text)' }}>
-                      Nama Folder Hasil (Default: Pilihan_WA)
-                    </label>
-                    <input
-                      type="text"
-                      value={folderLabel}
-                      onChange={(e) => setFolderLabel(e.target.value)}
-                      placeholder="Misal: Wedding_Rina"
-                      style={{
-                        width: '100%',
-                        height: '40px',
-                        padding: '0 12px',
-                        borderRadius: '10px',
-                        border: '1px solid var(--border)',
-                        backgroundColor: '#FFFFFF',
-                        fontSize: '16px',
-                        outline: 'none',
-                        boxSizing: 'border-box',
-                      }}
-                    />
-                  </div>
-
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '12.5px', color: 'var(--text-secondary)' }}>
-                    <input
-                      type="checkbox"
-                      checked={allowSuffixMatch}
-                      onChange={(e) => setAllowSuffixMatch(e.target.checked)}
-                      style={{ width: '16px', height: '16px' }}
-                    />
-                    <span>
-                      Cocokkan <b>4 angka terakhir</b> (mis. teks <code>4821</code> otomatis cocok dengan <code>IMG_4821.CR3</code>)
+                    <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <SlidersHorizontal size={14} style={{ flexShrink: 0 }} /> Pengaturan Tambahan (Nama Folder &amp; Opsi)
                     </span>
-                  </label>
+                    {showAdvanced ? <ChevronUp size={15} style={{ flexShrink: 0 }} /> : <ChevronDown size={15} style={{ flexShrink: 0 }} />}
+                  </button>
 
-                  {targetTypes === 'both' && supported && (
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '12.5px', color: 'var(--text-secondary)' }}>
-                      <input
-                        type="checkbox"
-                        checked={splitByFormat}
-                        onChange={(e) => setSplitByFormat(e.target.checked)}
-                        style={{ width: '16px', height: '16px' }}
-                      />
-                      <span>
-                        Pisahkan otomatis ke folder <code>RAW/</code> dan <code>JPG/</code> saat menyalin
-                      </span>
-                    </label>
+                  {showAdvanced && (
+                    <div style={{ padding: '0 12px 12px', display: 'flex', flexDirection: 'column', gap: '10px', borderTop: '1px solid var(--border-light)', paddingTop: '10px' }}>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, marginBottom: '5px', color: 'var(--text)' }}>
+                          Nama Folder Hasil (Default: Pilihan_WA)
+                        </label>
+                        <input
+                          type="text"
+                          value={folderLabel}
+                          onChange={(e) => setFolderLabel(e.target.value)}
+                          placeholder="Misal: Wedding_Rina"
+                          style={{
+                            width: '100%',
+                            height: '40px',
+                            padding: '0 12px',
+                            borderRadius: '10px',
+                            border: '1px solid var(--border)',
+                            backgroundColor: '#FFFFFF',
+                            fontSize: '16px',
+                            outline: 'none',
+                            boxSizing: 'border-box',
+                          }}
+                        />
+                      </div>
+
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '12.5px', color: 'var(--text-secondary)' }}>
+                        <input
+                          type="checkbox"
+                          checked={allowSuffixMatch}
+                          onChange={(e) => setAllowSuffixMatch(e.target.checked)}
+                          style={{ width: '16px', height: '16px' }}
+                        />
+                        <span>
+                          Cocokkan <b>4 angka terakhir</b> (mis. teks <code>4821</code> otomatis cocok dengan <code>IMG_4821.CR3</code>)
+                        </span>
+                      </label>
+
+                      {targetTypes === 'both' && supported && (
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '12.5px', color: 'var(--text-secondary)' }}>
+                          <input
+                            type="checkbox"
+                            checked={splitByFormat}
+                            onChange={(e) => setSplitByFormat(e.target.checked)}
+                            style={{ width: '16px', height: '16px' }}
+                          />
+                          <span>
+                            Pisahkan otomatis ke folder <code>RAW/</code> dan <code>JPG/</code> saat menyalin
+                          </span>
+                        </label>
+                      )}
+                    </div>
                   )}
                 </div>
-              )}
-            </div>
+              </>
+            )}
 
             {/* STEP 3: PRIMARY ACTION BUTTON + SAFETY REASSURANCE */}
             <div>
@@ -977,27 +983,54 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
                 </button>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  {parsed.tokens.length > 0 && (
-                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  {parsed.tokens.length > 0 ? (
+                    <>
                       <button
                         type="button"
                         onClick={handleCopyLightroomFilter}
                         className="pill-btn pill-btn-primary"
-                        style={{ flex: '1 1 170px', height: '48px', fontSize: '13.5px', fontWeight: 700 }}
+                        style={{ width: '100%', height: '48px', fontSize: '14px', fontWeight: 700 }}
                       >
                         {copiedLrFilter ? <Check size={16} /> : <Copy size={16} />}
-                        {copiedLrFilter ? 'Filter Lightroom Tersalin!' : `Salin Filter Lightroom (${parsed.tokens.length})`}
+                        {copiedLrFilter ? 'Filter Lightroom Tersalin!' : `Salin Filter Lightroom (${parsed.tokens.length} foto)`}
                       </button>
-                      <button
-                        type="button"
-                        onClick={handleExportTxt}
-                        className="pill-btn pill-btn-secondary"
-                        style={{ flex: '1 1 120px', height: '48px', fontSize: '13.5px', fontWeight: 700 }}
-                      >
-                        <FileText size={16} /> Unduh .TXT
-                      </button>
-                    </div>
-                  )}
+                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          onClick={handleCopyMatchedNames}
+                          className="pill-btn pill-btn-secondary"
+                          style={{ flex: '1 1 130px', height: '44px', fontSize: '13px', fontWeight: 700 }}
+                        >
+                          {copiedList ? <Check size={15} /> : <Copy size={15} />}
+                          {copiedList ? 'Daftar Tersalin!' : 'Salin Daftar'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleExportTxt}
+                          className="pill-btn pill-btn-secondary"
+                          style={{ flex: '1 1 120px', height: '44px', fontSize: '13px', fontWeight: 700 }}
+                        >
+                          <FileText size={15} /> Unduh .TXT
+                        </button>
+                      </div>
+                    </>
+                  ) : isMobileDevice ? (
+                    <button
+                      type="button"
+                      disabled
+                      className="pill-btn pill-btn-primary"
+                      style={{
+                        width: '100%',
+                        height: '48px',
+                        fontSize: '14px',
+                        fontWeight: 700,
+                        opacity: 0.45,
+                        cursor: 'not-allowed',
+                      }}
+                    >
+                      <Copy size={16} /> Tempel Daftar WA Dulu di Atas
+                    </button>
+                  ) : null}
 
                   {!isMobileDevice && (
                     <div>
@@ -1051,7 +1084,15 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
               >
                 <ShieldCheck size={15} color="#16A34A" style={{ flexShrink: 0 }} />
                 <span>
-                  <b>100% Aman &amp; Bisa Offline:</b> File asli tidak dihapus &amp; tidak diunggah. Bila browser menanyakan izin akses folder, klik <b>Izinkan</b>.
+                  {isMobileDevice ? (
+                    <>
+                      <b>Mode HP (100% Lokal &amp; Offline):</b> Rapikan chat WA jadi Filter Lightroom &amp; daftar .TXT. Untuk salin otomatis file RAW ke folder baru, buka link ini di Chrome/Edge laptop.
+                    </>
+                  ) : (
+                    <>
+                      <b>100% Aman &amp; Bisa Offline:</b> File asli tidak dihapus &amp; tidak diunggah. Bila browser menanyakan izin akses folder, klik <b>Izinkan</b>.
+                    </>
+                  )}
                 </span>
               </div>
 
