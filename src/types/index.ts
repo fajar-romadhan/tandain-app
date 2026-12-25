@@ -47,6 +47,8 @@ export interface Project {
   /** Studio branding snapshot shown to the client (they never see the FG's localStorage) */
   studioName?: string;
   studioWhatsapp?: string;
+  /** Nomor WhatsApp pribadi klien (opsional, disimpan lokal per akun FG untuk tombol 1-klik Kirim WA ke klien) */
+  clientWhatsapp?: string;
   waTemplate?: string;
   accentColor?: string;
 }

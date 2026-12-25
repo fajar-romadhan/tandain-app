@@ -21,6 +21,8 @@ import {
   clearOwnerCache,
   subscribeRealtime,
   broadcastEvent,
+  saveProjectClientWhatsapp,
+  attachClientWhatsappToProjects,
 } from './services/storage';
 import {
   subscribeAuthChanges,
@@ -54,6 +56,7 @@ const upsertInList = (list: Project[], project: Project): Project[] => {
     // Preserve existing photos if incoming project has empty/null photos
     // (e.g. from Supabase Realtime updates where TOASTed JSONB photos is omitted)
     photos: project.photos && project.photos.length > 0 ? project.photos : existing.photos,
+    clientWhatsapp: project.clientWhatsapp !== undefined ? project.clientWhatsapp : existing.clientWhatsapp,
   };
   return next;
 };
@@ -133,8 +136,9 @@ export function App() {
     fetchOwnerProjects(ownerId).then(({ projects: list, error }) => {
       if (cancelled) return;
       if (list) {
-        setProjects(list);
-        saveCachedProjects(ownerId, list);
+        const hydrated = attachClientWhatsappToProjects(ownerId, list);
+        setProjects(hydrated);
+        saveCachedProjects(ownerId, hydrated);
       } else {
         setSyncError(error || 'Gagal memuat galeri dari server. Periksa koneksi internet kamu.');
       }
@@ -151,8 +155,12 @@ export function App() {
 
     const unsubscribe = subscribeOwnerProjects(ownerId, (event, payload) => {
       setProjects((prev) => {
+        const incoming =
+          event === 'DELETE'
+            ? null
+            : attachClientWhatsappToProjects(ownerId, [payload as Project])[0];
         const next =
-          event === 'DELETE' ? prev.filter((p) => p.id !== payload.id) : upsertInList(prev, payload as Project);
+          event === 'DELETE' ? prev.filter((p) => p.id !== payload.id) : upsertInList(prev, incoming!);
         saveCachedProjects(ownerId, next);
         return next;
       });
@@ -177,8 +185,9 @@ export function App() {
     try {
       const { projects: list } = await fetchOwnerProjects(ownerId);
       if (list) {
-        setProjects(list);
-        saveCachedProjects(ownerId, list);
+        const hydrated = attachClientWhatsappToProjects(ownerId, list);
+        setProjects(hydrated);
+        saveCachedProjects(ownerId, hydrated);
         setLastDashboardSyncAt(new Date().toISOString());
       }
     } catch {
@@ -522,6 +531,7 @@ export function App() {
     };
 
     commitProjects([sanitizedForLocal, ...projects]);
+    saveProjectClientWhatsapp(ownerId, sanitizedForLocal.id, sanitizedForLocal.clientWhatsapp);
     setActiveProjectId(sanitizedForLocal.id);
     setCurrentView('project_detail');
 
@@ -554,6 +564,9 @@ export function App() {
       hasPin: Boolean(updated.hasPin),
     };
     commitProjects(upsertInList(projects, sanitizedLocal));
+    if (typeof updated.clientWhatsapp === 'string') {
+      saveProjectClientWhatsapp(ownerId, updated.id, updated.clientWhatsapp);
+    }
     broadcastEvent({ type: 'PROJECT_UPDATED', project: sanitizedLocal });
 
     const res = await saveProjectToCloud(updated, ownerId, !options?.syncPhotos);
@@ -568,6 +581,7 @@ export function App() {
     if (!ownerId) return;
     const previous = projects;
     commitProjects(projects.filter((p) => p.id !== id));
+    saveProjectClientWhatsapp(ownerId, id, '');
     setActiveProjectId(null);
     setCurrentView('dashboard');
     deleteProjectFromCloud(id, ownerId).then((res) => {

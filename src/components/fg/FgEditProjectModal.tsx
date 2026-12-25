@@ -15,6 +15,7 @@ import {
 import { Modal } from '../Modal';
 import { ModernDatePicker } from '../common/ModernDatePicker';
 import { extractDriveFolderId, detectDriveFolder, buildCanonicalDriveFolderUrl } from '../../services/drive';
+import { normalizeWhatsappNumber } from '../../utils/waTemplate';
 import type { Project, ProjectStatus } from '../../types';
 import type { CloudWriteResult } from '../../services/supabase';
 
@@ -42,8 +43,8 @@ export const FgEditProjectModal: React.FC<FgEditProjectModalProps> = ({
   onSaveProject,
 }) => {
   const [clientName, setClientName] = useState('');
+  const [clientWhatsapp, setClientWhatsapp] = useState('');
   const [studioName, setStudioName] = useState('');
-  const [studioWhatsapp, setStudioWhatsapp] = useState('');
   const [sessionDate, setSessionDate] = useState('');
   const [quota, setQuota] = useState('50');
   const [status, setStatus] = useState<ProjectStatus>('belum_dibuka');
@@ -66,8 +67,8 @@ export const FgEditProjectModal: React.FC<FgEditProjectModalProps> = ({
   useEffect(() => {
     if (!project || !isOpen) return;
     setClientName(project.clientName || '');
+    setClientWhatsapp(project.clientWhatsapp || '');
     setStudioName(project.studioName || '');
-    setStudioWhatsapp(project.studioWhatsapp || '');
     setSessionDate(project.sessionDate || '');
     setQuota(String(project.quota || 50));
     setStatus(project.status);
@@ -130,13 +131,9 @@ export const FgEditProjectModal: React.FC<FgEditProjectModalProps> = ({
       return;
     }
 
-    const cleanedWa = studioWhatsapp.replace(/[^0-9]/g, '');
-    let finalWa = cleanedWa;
-    if (finalWa.startsWith('0')) finalWa = '62' + finalWa.slice(1);
-    else if (finalWa.startsWith('8')) finalWa = '62' + finalWa;
-
-    if (finalWa && finalWa.length < 9) {
-      setErrorMsg('Nomor WhatsApp studio belum valid.');
+    const finalClientWa = clientWhatsapp.trim() ? normalizeWhatsappNumber(clientWhatsapp) : '';
+    if (finalClientWa && finalClientWa.length < 9) {
+      setErrorMsg('Nomor WhatsApp Klien belum valid. Kosongkan saja jika tidak ingin disimpan.');
       return;
     }
 
@@ -179,8 +176,9 @@ export const FgEditProjectModal: React.FC<FgEditProjectModalProps> = ({
     const updated: Project = {
       ...project,
       clientName: clientName.trim(),
+      clientWhatsapp: finalClientWa,
       studioName: studioName.trim() || project.studioName,
-      studioWhatsapp: finalWa || project.studioWhatsapp,
+      studioWhatsapp: project.studioWhatsapp,
       sessionDate: sessionDate || undefined,
       quota: quotaNum,
       status,
@@ -236,8 +234,32 @@ export const FgEditProjectModal: React.FC<FgEditProjectModalProps> = ({
           />
         </div>
 
-        {/* Studio Name & WA */}
+        {/* Studio Name & Client WA */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '12px' }}>
+          <div>
+            <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>
+              <MessageCircle size={13} style={{ display: 'inline', marginRight: '4px', color: '#25D366' }} />
+              Nomor WA Klien (Opsional)
+            </label>
+            <input
+              type="tel"
+              inputMode="tel"
+              value={clientWhatsapp}
+              onChange={(e) => setClientWhatsapp(e.target.value)}
+              placeholder="081234567890 (untuk 1-klik WA)"
+              style={{
+                width: '100%',
+                height: '44px',
+                padding: '0 14px',
+                borderRadius: '12px',
+                border: '1px solid var(--border)',
+                backgroundColor: 'var(--bg)',
+                fontSize: '16px',
+                outline: 'none',
+              }}
+            />
+          </div>
+
           <div>
             <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>
               Nama Studio
@@ -259,30 +281,10 @@ export const FgEditProjectModal: React.FC<FgEditProjectModalProps> = ({
               }}
             />
           </div>
-
-          <div>
-            <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>
-              <MessageCircle size={13} style={{ display: 'inline', marginRight: '4px', color: '#25D366' }} />
-              WhatsApp Tujuan
-            </label>
-            <input
-              type="tel"
-              value={studioWhatsapp}
-              onChange={(e) => setStudioWhatsapp(e.target.value)}
-              placeholder="081234567890"
-              style={{
-                width: '100%',
-                height: '44px',
-                padding: '0 14px',
-                borderRadius: '12px',
-                border: '1px solid var(--border)',
-                backgroundColor: 'var(--bg)',
-                fontSize: '16px',
-                outline: 'none',
-              }}
-            />
-          </div>
         </div>
+        <p style={{ fontSize: '11.5px', color: 'var(--text-tertiary)', marginTop: '-10px' }}>
+          Nomor WA Studio (penerima hasil pilihan klien) diatur sekali di menu <b>Pengaturan Studio</b>.
+        </p>
 
         {/* Quota & Status */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '12px' }}>

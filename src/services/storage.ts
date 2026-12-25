@@ -97,6 +97,54 @@ export const getDeviceId = (): string => {
 
 const projectsKey = (ownerId: string) => `${STORAGE_KEYS.PROJECTS}:${ownerId}`;
 const studioKey = (ownerId: string) => `${STORAGE_KEYS.STUDIO}:${ownerId}`;
+const clientWaKey = (ownerId: string) => `tandain_client_wa_v1:${ownerId}`;
+
+export const loadClientWhatsappMap = (ownerId?: string | null): Record<string, string> => {
+  if (typeof window === 'undefined' || !ownerId) return {};
+  try {
+    const raw = localStorage.getItem(clientWaKey(ownerId));
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+};
+
+export const saveProjectClientWhatsapp = (
+  ownerId: string | null | undefined,
+  projectId: string,
+  whatsapp?: string,
+) => {
+  if (typeof window === 'undefined' || !ownerId || !projectId) return;
+  try {
+    const map = loadClientWhatsappMap(ownerId);
+    const cleaned = (whatsapp || '').trim();
+    if (cleaned) {
+      map[projectId] = cleaned;
+    } else {
+      delete map[projectId];
+    }
+    localStorage.setItem(clientWaKey(ownerId), JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+};
+
+export const attachClientWhatsappToProjects = (
+  ownerId: string | null | undefined,
+  list: Project[],
+): Project[] => {
+  if (!ownerId || list.length === 0) return list;
+  const map = loadClientWhatsappMap(ownerId);
+  return list.map((p) => {
+    const savedWa = map[p.id];
+    if (savedWa && !p.clientWhatsapp) {
+      return { ...p, clientWhatsapp: savedWa };
+    }
+    return p;
+  });
+};
 
 export const loadCachedProjects = (ownerId: string): Project[] => {
   if (typeof window === 'undefined') return [];
@@ -179,6 +227,7 @@ export const clearOwnerCache = (ownerId?: string | null) => {
   if (ownerId) {
     localStorage.removeItem(projectsKey(ownerId));
     localStorage.removeItem(studioKey(ownerId));
+    localStorage.removeItem(clientWaKey(ownerId));
   }
   localStorage.removeItem('tandain_realtime_ping');
 };

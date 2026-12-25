@@ -1159,7 +1159,7 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
                         </button>
 
                         <a
-                          href={`https://wa.me/?text=${encodeURIComponent(
+                          href={`https://wa.me/${project.clientWhatsapp || ''}?text=${encodeURIComponent(
                             renderWaInviteMessage({
                               template: project.waTemplate || studio.waTemplate,
                               clientName: project.clientName,
@@ -1174,7 +1174,11 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
                           onClick={(e) => e.stopPropagation()}
                           className="pill-btn pill-btn-whatsapp"
                           style={{ height: '36px', width: '36px', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                          title="Buka WhatsApp dengan teks santai terisi"
+                          title={
+                            project.clientWhatsapp
+                              ? `Langsung buka chat WhatsApp klien (${project.clientWhatsapp})`
+                              : 'Buka WhatsApp dengan teks santai terisi'
+                          }
                         >
                           <MessageCircle size={15} />
                         </a>

@@ -19,7 +19,7 @@ import { Modal } from '../Modal';
 import { ModernDatePicker } from '../common/ModernDatePicker';
 import { DriveFolderBrowser } from './DriveFolderBrowser';
 import { copyTextSafely } from '../../utils/clipboard';
-import { renderWaInviteMessage } from '../../utils/waTemplate';
+import { renderWaInviteMessage, normalizeWhatsappNumber } from '../../utils/waTemplate';
 import {
   extractDriveFolderId,
   getPhotosForDriveFolder,
@@ -85,8 +85,10 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
   const [selectedFolderPathLabel, setSelectedFolderPathLabel] = useState<string>('');
   const [driveUrl, setDriveUrl] = useState('');
   const [clientName, setClientName] = useState('');
+  const [clientWhatsapp, setClientWhatsapp] = useState('');
   const [studioName, setStudioName] = useState(studio?.studioName || '');
   const [whatsapp, setWhatsapp] = useState(studio?.whatsapp || '');
+  const [showStudioWaOverride, setShowStudioWaOverride] = useState(false);
   const [quota, setQuota] = useState<string>('50');
   const [retentionDays, setRetentionDays] = useState<string>('30');
   const [sessionDate, setSessionDate] = useState<string>(new Date().toISOString().split('T')[0]);
@@ -126,6 +128,8 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
   // Reset modal state when closed
   const handleModalClose = () => {
     setCreatedProject(null);
+    setClientWhatsapp('');
+    setShowStudioWaOverride(false);
     setCopiedLink(false);
     setCopiedWaText(false);
     setErrorMsg('');
@@ -202,21 +206,23 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
       setErrorMsg('Nama Studio / Brand Fotografer wajib diisi untuk watermark & identitas.');
       return;
     }
-    if (!whatsapp.trim()) {
-      setErrorMsg('Nomor WhatsApp wajib diisi agar klien bisa mengirim hasil foto ke Anda.');
+    const studioWaRaw = (whatsapp || studio?.whatsapp || '').trim();
+    if (!studioWaRaw) {
+      setErrorMsg('Nomor WhatsApp Studio wajib diisi sekali agar klien bisa kirim hasil pilihan ke kamu.');
+      setShowStudioWaOverride(true);
       return;
     }
 
-    const cleanedWa = whatsapp.replace(/[^0-9]/g, '');
-    let finalWa = cleanedWa;
-    if (finalWa.startsWith('0')) {
-      finalWa = '62' + finalWa.slice(1);
-    } else if (finalWa.startsWith('8')) {
-      finalWa = '62' + finalWa;
+    const finalWa = normalizeWhatsappNumber(studioWaRaw);
+    if (finalWa.length < 9) {
+      setErrorMsg('Nomor WhatsApp Studio belum valid. Masukkan nomor yang benar (misal: 081234567890).');
+      setShowStudioWaOverride(true);
+      return;
     }
 
-    if (finalWa.length < 9) {
-      setErrorMsg('Nomor WhatsApp belum valid. Masukkan nomor yang benar (misal: 081234567890).');
+    const finalClientWa = clientWhatsapp.trim() ? normalizeWhatsappNumber(clientWhatsapp) : '';
+    if (finalClientWa && finalClientWa.length < 9) {
+      setErrorMsg('Nomor WhatsApp Klien belum valid. Kosongkan saja jika belum ada, atau isi minimal 9 digit.');
       return;
     }
 
@@ -272,6 +278,7 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
         id: 'proj_' + Date.now() + '_' + generateSecureSlug(6),
         slug,
         clientName: clientName.trim(),
+        clientWhatsapp: finalClientWa || undefined,
         studioWhatsapp: finalWa,
         studioName: studioName.trim(),
         accentColor: studio?.accentColor,
@@ -434,7 +441,7 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
                 {copiedWaText ? 'Chat Santai Tersalin!' : 'Salin Chat WA Santai 💬'}
               </button>
               <a
-                href={`https://wa.me/?text=${encodeURIComponent(getCasualWaText())}`}
+                href={`https://wa.me/${createdProject.clientWhatsapp || ''}?text=${encodeURIComponent(getCasualWaText())}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="pill-btn"
@@ -449,9 +456,13 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
                   display: 'inline-flex',
                   alignItems: 'center',
                 }}
-                title="Buka WhatsApp langsung dengan teks santai terisi"
+                title={
+                  createdProject.clientWhatsapp
+                    ? `Langsung buka chat WhatsApp klien (${createdProject.clientWhatsapp})`
+                    : 'Buka WhatsApp langsung dengan teks santai terisi'
+                }
               >
-                <MessageCircle size={15} /> Buka WA
+                <MessageCircle size={15} /> {createdProject.clientWhatsapp ? 'Kirim ke WA Klien' : 'Buka WA'}
               </a>
             </div>
           </div>
@@ -749,7 +760,7 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
           )}
 
           {/* Client Name */}
-          <div style={{ marginBottom: '16px' }}>
+          <div style={{ marginBottom: '14px' }}>
             <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>
               Nama Klien / Acara*
             </label>
@@ -773,6 +784,52 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
                 fontSize: '16px',
               }}
             />
+          </div>
+
+          {/* Client WhatsApp (Per-Project, Optional — Direct 1-Click Send!) */}
+          <div style={{ marginBottom: '16px' }}>
+            <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>
+              Nomor WhatsApp Klien (Opsional)
+            </label>
+            <div style={{ position: 'relative' }}>
+              <div
+                style={{
+                  position: 'absolute',
+                  left: '14px',
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  color: '#25D366',
+                  display: 'flex',
+                  alignItems: 'center',
+                  pointerEvents: 'none',
+                }}
+              >
+                <MessageCircle size={18} />
+              </div>
+              <input
+                type="tel"
+                inputMode="tel"
+                value={clientWhatsapp}
+                onChange={(e) => {
+                  setClientWhatsapp(e.target.value);
+                  setErrorMsg('');
+                }}
+                placeholder="Misal: 081234567890 (biar 1 klik langsung chat klien)"
+                style={{
+                  width: '100%',
+                  height: '46px',
+                  padding: '0 14px 0 42px',
+                  borderRadius: '12px',
+                  border: '1px solid var(--border)',
+                  backgroundColor: 'var(--bg)',
+                  outline: 'none',
+                  fontSize: '16px',
+                }}
+              />
+            </div>
+            <p style={{ fontSize: '11.5px', color: 'var(--text-tertiary)', marginTop: '4px', lineHeight: 1.4 }}>
+              Opsional — isi nomor WA klien ini supaya tombol <b>Kirim ke WA Klien</b> langsung buka chat pribadinya tanpa cari kontak manual.
+            </p>
           </div>
 
           {/* Optional Job Category Folder (Finder Workspace) */}
@@ -950,50 +1007,89 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
             </div>
           </div>
 
-          {/* Photographer WhatsApp for Client Confirmation */}
+          {/* Photographer Studio WhatsApp: Auto-used from Pengaturan Studio (zero repetitive typing!) */}
           <div style={{ marginBottom: '16px' }}>
-            <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>
-              Nomor WhatsApp Anda / Studio (Tujuan Konfirmasi Klien)*
-            </label>
-            <div style={{ position: 'relative' }}>
+            {studio?.whatsapp && !showStudioWaOverride ? (
               <div
                 style={{
-                  position: 'absolute',
-                  left: '14px',
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  color: '#25D366',
+                  padding: '10px 13px',
+                  borderRadius: '12px',
+                  backgroundColor: '#F0FDF4',
+                  border: '1px solid #BBF7D0',
                   display: 'flex',
                   alignItems: 'center',
-                  pointerEvents: 'none',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '8px',
+                  fontSize: '12px',
+                  color: '#166534',
                 }}
               >
-                <MessageCircle size={18} />
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600 }}>
+                  <MessageCircle size={15} color="#16A34A" style={{ flexShrink: 0 }} />
+                  Hasil pilihan klien otomatis masuk ke WA Studio: <b>{whatsapp || studio.whatsapp}</b>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowStudioWaOverride(true)}
+                  style={{
+                    fontSize: '11.5px',
+                    fontWeight: 700,
+                    color: '#0071E3',
+                    textDecoration: 'underline',
+                    padding: '2px 4px',
+                  }}
+                >
+                  Ubah
+                </button>
               </div>
-              <input
-                type="tel"
-                required
-                value={whatsapp}
-                onChange={(e) => {
-                  setWhatsapp(e.target.value);
-                  setErrorMsg('');
-                }}
-                placeholder="Misal: 081234567890 atau 6281234567890"
-                style={{
-                  width: '100%',
-                  height: '46px',
-                  padding: '0 14px 0 42px',
-                  borderRadius: '12px',
-                  border: '1px solid var(--border)',
-                  backgroundColor: 'var(--bg)',
-                  outline: 'none',
-                  fontSize: '16px',
-                }}
-              />
-            </div>
-            <p style={{ fontSize: '12px', color: 'var(--text-tertiary)', marginTop: '4px' }}>
-              Setelah klien selesai memilih foto di link mereka, hasil pilihan akan dikirim langsung ke WhatsApp ini.
-            </p>
+            ) : (
+              <div>
+                <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>
+                  Nomor WhatsApp Studio Anda (Cukup Isi 1×)*
+                </label>
+                <div style={{ position: 'relative' }}>
+                  <div
+                    style={{
+                      position: 'absolute',
+                      left: '14px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      color: '#25D366',
+                      display: 'flex',
+                      alignItems: 'center',
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    <MessageCircle size={18} />
+                  </div>
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    required
+                    value={whatsapp}
+                    onChange={(e) => {
+                      setWhatsapp(e.target.value);
+                      setErrorMsg('');
+                    }}
+                    placeholder="Misal: 081234567890 (otomatis disimpan ke Pengaturan)"
+                    style={{
+                      width: '100%',
+                      height: '46px',
+                      padding: '0 14px 0 42px',
+                      borderRadius: '12px',
+                      border: '1px solid var(--border)',
+                      backgroundColor: 'var(--bg)',
+                      outline: 'none',
+                      fontSize: '16px',
+                    }}
+                  />
+                </div>
+                <p style={{ fontSize: '11.5px', color: 'var(--text-tertiary)', marginTop: '4px' }}>
+                  Otomatis tersimpan ke Pengaturan Profil Studio agar project berikutnya nggak perlu isi ulang.
+                </p>
+              </div>
+            )}
           </div>
 
           {/* Quota */}

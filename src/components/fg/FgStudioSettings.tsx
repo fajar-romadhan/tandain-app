@@ -174,8 +174,11 @@ export const FgStudioSettings: React.FC<FgStudioSettingsProps> = ({ studio, onSa
         {/* WhatsApp with Poka-Yoke Auto Normalization */}
         <div style={{ marginBottom: '22px' }}>
           <label style={{ display: 'block', fontSize: '13.5px', fontWeight: 700, marginBottom: '6px', color: 'var(--text)' }}>
-            Nomor WhatsApp Studio (Tujuan Konfirmasi Klien)*
+            Nomor WhatsApp Anda / Studio (Bukan Nomor Klien)*
           </label>
+          <p style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px', lineHeight: 1.45 }}>
+            Cukup isi sekali di sini — otomatis dipakai jadi tujuan kirim hasil pilihan di semua project. Nomor WA masing-masing klien diisi terpisah di tiap project.
+          </p>
           <input
             type="tel"
             inputMode="tel"

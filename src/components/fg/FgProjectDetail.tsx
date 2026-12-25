@@ -447,14 +447,18 @@ export const FgProjectDetail: React.FC<FgProjectDetailProps> = ({
               {copiedWaText ? 'Pesan Tersalin!' : 'Salin Chat WA Santai'}
             </button>
             <a
-              href={`https://wa.me/?text=${encodeURIComponent(getCasualWaText())}`}
+              href={`https://wa.me/${project.clientWhatsapp || ''}?text=${encodeURIComponent(getCasualWaText())}`}
               target="_blank"
               rel="noopener noreferrer"
               className="pill-btn pill-btn-whatsapp"
               style={{ height: '40px', fontSize: '13px', padding: '0 15px', gap: '6px' }}
-              title="Buka WhatsApp langsung dengan teks santai terisi"
+              title={
+                project.clientWhatsapp
+                  ? `Langsung kirim ke WhatsApp klien (${project.clientWhatsapp})`
+                  : 'Buka WhatsApp dengan teks undangan terisi'
+              }
             >
-              <MessageCircle size={15} /> Buka WA
+              <MessageCircle size={15} /> {project.clientWhatsapp ? 'Kirim ke WA Klien' : 'Buka WA'}
             </a>
           </div>
         </div>
