@@ -4,6 +4,7 @@ import {
   matchLocalFilesFromList,
 } from '../src/services/rawMatcher.ts';
 import { formatAsLightroomFilter } from '../src/services/exportList.ts';
+import { findDuplicatePhotoNames, resolveSelectedPhotos } from '../src/services/photoIdentity.ts';
 
 function fakeFile(name: string, relPath?: string, size = 25_000_000): File {
   const f = new File(['x'], name, { type: 'application/octet-stream' });
@@ -151,6 +152,27 @@ Foto pilihan tahun 2026 ini ya kak:
     run: () => {
       const lr = formatAsLightroomFilter(['IMG_4821.CR3', 'IMG_4821.JPG', 'DSC04822.ARW', 'R5A_1102.CR3']);
       assert.equal(lr, 'IMG_4821, DSC04822, R5A_1102');
+    },
+  },
+  {
+    name: '10. Identitas foto Drive ID memisahkan 2 foto bernama kembar tanpa tertukar',
+    run: () => {
+      const photos = [
+        { id: 'drive_id_camA', name: 'IMG_0001.jpg', url: 'u1' },
+        { id: 'drive_id_camB', name: 'IMG_0001.jpg', url: 'u2' },
+        { id: 'drive_id_other', name: 'IMG_0002.jpg', url: 'u3' },
+      ];
+      const dups = findDuplicatePhotoNames(photos);
+      assert.equal(dups.size, 1);
+      assert.ok(dups.has('img_0001.jpg'));
+
+      const selectedById = resolveSelectedPhotos({
+        photos,
+        selectedFileNames: ['IMG_0001.jpg'],
+        selectedPhotoIds: ['drive_id_camB'],
+      } as any);
+      assert.equal(selectedById.length, 1);
+      assert.equal(selectedById[0].id, 'drive_id_camB');
     },
   },
 ];

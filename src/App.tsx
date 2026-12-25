@@ -8,6 +8,7 @@ import { ClientPinModal } from './components/client/ClientPinModal';
 import { FgNewProjectModal } from './components/fg/FgNewProjectModal';
 import { FgAuthModal } from './components/fg/FgAuthModal';
 import { StandaloneRawMatcherModal } from './components/tools/StandaloneRawMatcherModal';
+import { LegalModal, type LegalTab } from './components/common/LegalModal';
 import {
   getDeviceId,
   loadCachedProjects,
@@ -89,6 +90,7 @@ export function App() {
     return new URLSearchParams(window.location.search).get('tool') === 'raw';
   });
   const [syncError, setSyncError] = useState('');
+  const [legalModalTab, setLegalModalTab] = useState<LegalTab | null>(null);
 
   const ownerId = user?.id;
 
@@ -832,7 +834,7 @@ export function App() {
         }}
       />
 
-      {/* Global Developer Feedback & Support Footer */}
+      {/* Global Developer Feedback, Privacy & Terms Footer */}
       <footer
         style={{
           borderTop: '1px solid rgba(0, 0, 0, 0.08)',
@@ -855,7 +857,7 @@ export function App() {
             alignItems: 'center',
             justifyContent: 'center',
             flexWrap: 'wrap',
-            gap: '6px 10px',
+            gap: '8px 12px',
             lineHeight: 1.5,
           }}
         >
@@ -877,8 +879,46 @@ export function App() {
             <Mail size={13} />
             fararomadhan@gmail.com
           </a>
+          <span aria-hidden="true" style={{ opacity: 0.4 }}>•</span>
+          <button
+            type="button"
+            onClick={() => setLegalModalTab('privacy')}
+            style={{
+              color: '#1D1D1F',
+              fontWeight: 600,
+              fontSize: '12.5px',
+              textDecoration: 'underline',
+              textUnderlineOffset: '3px',
+              cursor: 'pointer',
+              padding: '4px 2px',
+            }}
+          >
+            Kebijakan Privasi
+          </button>
+          <span aria-hidden="true" style={{ opacity: 0.4 }}>·</span>
+          <button
+            type="button"
+            onClick={() => setLegalModalTab('terms')}
+            style={{
+              color: '#1D1D1F',
+              fontWeight: 600,
+              fontSize: '12.5px',
+              textDecoration: 'underline',
+              textUnderlineOffset: '3px',
+              cursor: 'pointer',
+              padding: '4px 2px',
+            }}
+          >
+            Syarat Layanan
+          </button>
         </div>
       </footer>
+
+      <LegalModal
+        isOpen={legalModalTab !== null}
+        initialTab={legalModalTab || 'privacy'}
+        onClose={() => setLegalModalTab(null)}
+      />
 
       {syncError && (
         <div

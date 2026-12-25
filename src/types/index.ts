@@ -37,6 +37,8 @@ export interface Project {
   expiresAt: string;
   photos: Photo[];
   selectedFileNames: string[];
+  /** Identitas foto pilihan berbasis Drive File ID unik (aktif setelah migrasi 004) */
+  selectedPhotoIds?: string[];
   submittedAt?: string;
   revisionRound: number;
   submissionHistory: SubmissionHistory[];

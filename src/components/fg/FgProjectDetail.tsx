@@ -23,6 +23,7 @@ import { FgRawModal } from './FgRawModal';
 import { FgGuideModal } from './FgGuideModal';
 import { FgEditProjectModal } from './FgEditProjectModal';
 import { formatAsTxtList, formatAsLightroomFilter, downloadBlobFile } from '../../services/exportList';
+import { findDuplicatePhotoNames, resolveSelectedPhotos } from '../../services/photoIdentity';
 import { downloadPhotoHd } from '../../services/photoDownload';
 import { fetchOwnerProjectById, type CloudWriteResult } from '../../services/supabase';
 import type { Project, StudioProfile } from '../../types';
@@ -117,7 +118,8 @@ export const FgProjectDetail: React.FC<FgProjectDetailProps> = ({
     };
   }, [project.id, project.ownerId]);
 
-  const selectedPhotos = project.photos.filter((p) => project.selectedFileNames.includes(p.name));
+  const selectedPhotos = resolveSelectedPhotos(project);
+  const duplicatePhotoNames = findDuplicatePhotoNames(project.photos);
 
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const clientUrl = `${origin}/?p=${project.slug}`;
@@ -455,6 +457,22 @@ export const FgProjectDetail: React.FC<FgProjectDetailProps> = ({
 
       {/* Selected Photos Grid Section */}
       <div>
+        {duplicatePhotoNames.size > 0 && (
+          <div
+            style={{
+              marginBottom: '16px',
+              padding: '12px 14px',
+              borderRadius: '14px',
+              backgroundColor: '#FFFBEB',
+              border: '1px solid #FDE68A',
+              color: '#92400E',
+              fontSize: '12.5px',
+              lineHeight: 1.55,
+            }}
+          >
+            ⚠️ <b>Catatan Nama File Kembar:</b> Ditemukan <b>{duplicatePhotoNames.size} nama file sama</b> di folder Drive proyek ini. Pastikan memeriksa preview foto sebelum menyalin RAW agar tidak salah edit.
+          </div>
+        )}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
           <h3 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text)' }}>
             Daftar Foto yang Dipilih Klien ({selectedPhotos.length})

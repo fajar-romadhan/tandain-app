@@ -145,6 +145,7 @@ const rowToProject = (data: any): Project => ({
   activeSelectorDeviceId: data.active_selector_device_id || undefined,
   photos: data.photos || [],
   selectedFileNames: data.selected_file_names || [],
+  selectedPhotoIds: Array.isArray(data.selected_photo_ids) ? data.selected_photo_ids : undefined,
   submissionHistory: data.submission_history || [],
   revisionRound: data.revision_round || 1,
   createdAt: data.created_at,
