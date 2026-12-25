@@ -1833,13 +1833,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   Kuota Proyek Tak Hangus
                 </h3>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px', marginBottom: '10px' }}>
-                  <span style={{ fontSize: '28px', fontWeight: 900, color: '#1D1D1F', letterSpacing: '-0.8px' }}>
-                    Mulai Rp49rb
+                  <span style={{ fontSize: '26px', fontWeight: 900, color: '#1D1D1F', letterSpacing: '-0.6px' }}>
+                    Segera Hadir
                   </span>
-                  <span style={{ fontSize: '13px', color: '#6E6E73' }}>/ 5 proyek</span>
                 </div>
                 <p style={{ fontSize: '13.5px', color: '#6E6E73', lineHeight: 1.55, margin: '0 0 16px' }}>
-                  Bayar hanya saat ada job — kuota tidak hangus tiap bulan (juga direncanakan paket 12 proyek ~Rp99rb).
+                  Dirancang dengan sistem bayar hanya saat ada job — kuota proyek tidak hangus tiap bulan dan tanpa langganan bulanan wajib.
                 </p>
                 <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '9px', fontSize: '13px', color: '#1D1D1F' }}>
                   {[
