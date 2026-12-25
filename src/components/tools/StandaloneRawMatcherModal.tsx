@@ -98,6 +98,7 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
   const [allowSuffixMatch, setAllowSuffixMatch] = useState(true);
   const [splitByFormat, setSplitByFormat] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [isTextFocused, setIsTextFocused] = useState(false);
 
   // Built-in interactive 30-second mini course
   const [showCourse, setShowCourse] = useState(false);
@@ -543,113 +544,227 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
         {step === 'input' && (
           <>
             <div>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '6px', flexWrap: 'wrap' }}>
-                <label style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--text)' }}>
-                  1. Tempel Isi Chat WhatsApp dari Klien
-                </label>
-                <div style={{ display: 'flex', gap: '6px' }}>
-                  <button
-                    type="button"
-                    onClick={handlePasteClipboard}
-                    className="pill-btn pill-btn-ghost"
-                    style={{ height: '36px', fontSize: '12px', padding: '0 12px', gap: '5px' }}
-                  >
-                    <ClipboardPaste size={13} /> Tempel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRawText(SAMPLE_WA_TEXT)}
-                    className="pill-btn pill-btn-ghost"
-                    style={{ height: '36px', fontSize: '12px', padding: '0 12px' }}
-                  >
-                    Coba Contoh
-                  </button>
-                  {rawText && (
-                    <button
-                      type="button"
-                      onClick={() => setRawText('')}
-                      className="pill-btn pill-btn-ghost"
-                      style={{ height: '36px', width: '36px', padding: 0, color: 'var(--heart)' }}
-                      aria-label="Hapus teks"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  )}
-                </div>
-              </div>
+              <label
+                htmlFor="tandain-wa-raw-input"
+                style={{ display: 'block', fontSize: '13.5px', fontWeight: 700, color: 'var(--text)', marginBottom: '8px' }}
+              >
+                1. Tempel Isi Chat WhatsApp dari Klien
+              </label>
 
-              <textarea
-                value={rawText}
-                onChange={(e) => setRawText(e.target.value)}
-                rows={4}
-                placeholder={'Tempel langsung pesan WA klien apa adanya di sini...\nContoh:\n1. IMG_4821.JPG\n2. 4825, 4830-4835 (yang candid)'}
-                style={{
-                  width: '100%',
-                  padding: '12px 14px',
-                  borderRadius: '14px',
-                  border: '1.5px solid var(--border)',
-                  backgroundColor: 'var(--bg)',
-                  fontSize: '16px',
-                  lineHeight: 1.5,
-                  resize: 'vertical',
-                  outline: 'none',
-                  boxSizing: 'border-box',
-                  fontFamily: 'inherit',
-                }}
-              />
-
-              {/* Live Parsed Preview */}
+              {/* macOS Sonoma / Apple Notes Window Box */}
               <div
                 style={{
-                  marginTop: '8px',
-                  padding: '10px 12px',
-                  borderRadius: '12px',
-                  backgroundColor: parsed.tokens.length > 0 ? '#E8F5E9' : '#F9F9FB',
-                  border: parsed.tokens.length > 0 ? '1px solid #C8E6C9' : '1px solid var(--border-light)',
-                  fontSize: '12.5px',
+                  borderRadius: '14px',
+                  backgroundColor: '#FFFFFF',
+                  border: isTextFocused ? '1px solid #007AFF' : '1px solid rgba(0, 0, 0, 0.14)',
+                  boxShadow: isTextFocused
+                    ? '0 0 0 3.5px rgba(0, 122, 255, 0.22), 0 8px 20px rgba(0, 0, 0, 0.06)'
+                    : '0 2px 10px rgba(0, 0, 0, 0.05)',
+                  overflow: 'hidden',
+                  transition: 'border-color 0.2s ease, box-shadow 0.2s ease',
                 }}
               >
-                {parsed.tokens.length > 0 ? (
-                  <>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', color: '#1B5E20', fontWeight: 700 }}>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <CheckCircle2 size={15} /> {parsed.tokens.length} foto siap dicari
-                      </span>
-                      <span style={{ fontSize: '11.5px', fontWeight: 500, color: '#2E7D32' }}>
-                        {parsed.rangesExpanded > 0 ? `${parsed.rangesExpanded} rentang diurai · ` : ''}
-                        {parsed.duplicatesRemoved > 0 ? `${parsed.duplicatesRemoved} dobel dibuang` : 'Langsung pilih folder di bawah'}
-                      </span>
+                {/* macOS Window Titlebar */}
+                <div
+                  style={{
+                    minHeight: '38px',
+                    padding: '6px 12px',
+                    background: 'linear-gradient(180deg, #FBFBFD 0%, #EFEFF4 100%)',
+                    borderBottom: '1px solid rgba(0, 0, 0, 0.08)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '8px',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  {/* Traffic-Light Dots + Document Name */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }} aria-hidden="true">
+                      <span
+                        style={{
+                          width: '11px',
+                          height: '11px',
+                          borderRadius: '50%',
+                          backgroundColor: '#FF5F56',
+                          boxShadow: 'inset 0 0 0 0.5px rgba(0, 0, 0, 0.18)',
+                        }}
+                      />
+                      <span
+                        style={{
+                          width: '11px',
+                          height: '11px',
+                          borderRadius: '50%',
+                          backgroundColor: '#FFBD2E',
+                          boxShadow: 'inset 0 0 0 0.5px rgba(0, 0, 0, 0.18)',
+                        }}
+                      />
+                      <span
+                        style={{
+                          width: '11px',
+                          height: '11px',
+                          borderRadius: '50%',
+                          backgroundColor: '#27C93F',
+                          boxShadow: 'inset 0 0 0 0.5px rgba(0, 0, 0, 0.18)',
+                        }}
+                      />
                     </div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px', marginTop: '8px' }}>
-                      {parsed.tokens.slice(0, 12).map((tok) => (
-                        <span
-                          key={tok}
-                          style={{
-                            fontSize: '11px',
-                            fontWeight: 600,
-                            padding: '2px 8px',
-                            borderRadius: '999px',
-                            backgroundColor: '#FFFFFF',
-                            border: '1px solid #A5D6A7',
-                            color: '#1B5E20',
-                            fontFamily: 'monospace',
-                          }}
-                        >
-                          {tok}
+                    <span
+                      style={{
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        color: '#6E6E73',
+                        letterSpacing: '-0.1px',
+                      }}
+                    >
+                      Catatan_Pilihan_WA.txt
+                    </span>
+                  </div>
+
+                  {/* macOS Native Toolbar Actions */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <button
+                      type="button"
+                      onClick={handlePasteClipboard}
+                      style={{
+                        height: '28px',
+                        padding: '0 10px',
+                        borderRadius: '7px',
+                        backgroundColor: '#FFFFFF',
+                        border: '1px solid rgba(0, 0, 0, 0.11)',
+                        boxShadow: '0 1px 1px rgba(0, 0, 0, 0.04)',
+                        fontSize: '11.5px',
+                        fontWeight: 600,
+                        color: '#1D1D1F',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <ClipboardPaste size={12} /> Tempel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRawText(SAMPLE_WA_TEXT)}
+                      style={{
+                        height: '28px',
+                        padding: '0 10px',
+                        borderRadius: '7px',
+                        backgroundColor: '#FFFFFF',
+                        border: '1px solid rgba(0, 0, 0, 0.11)',
+                        boxShadow: '0 1px 1px rgba(0, 0, 0, 0.04)',
+                        fontSize: '11.5px',
+                        fontWeight: 600,
+                        color: '#1D1D1F',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Coba Contoh
+                    </button>
+                    {rawText && (
+                      <button
+                        type="button"
+                        onClick={() => setRawText('')}
+                        aria-label="Hapus teks"
+                        title="Bersihkan catatan"
+                        style={{
+                          height: '28px',
+                          width: '28px',
+                          borderRadius: '7px',
+                          backgroundColor: '#FFFFFF',
+                          border: '1px solid rgba(255, 59, 48, 0.25)',
+                          boxShadow: '0 1px 1px rgba(0, 0, 0, 0.04)',
+                          color: '#FF3B30',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <Trash2 size={12.5} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Clean macOS Editor Surface */}
+                <textarea
+                  id="tandain-wa-raw-input"
+                  value={rawText}
+                  onFocus={() => setIsTextFocused(true)}
+                  onBlur={() => setIsTextFocused(false)}
+                  onChange={(e) => setRawText(e.target.value)}
+                  rows={5}
+                  placeholder={'Tempel langsung pesan WA klien apa adanya di sini...\n\nContoh:\n1. IMG_4821.JPG\n2. 4825, 4830-4835 (yang candid)'}
+                  style={{
+                    width: '100%',
+                    display: 'block',
+                    padding: '13px 16px',
+                    border: 'none',
+                    backgroundColor: '#FFFFFF',
+                    color: '#1D1D1F',
+                    fontSize: '16px',
+                    lineHeight: 1.55,
+                    resize: 'none',
+                    outline: 'none',
+                    boxSizing: 'border-box',
+                    fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif',
+                  }}
+                />
+
+                {/* macOS Window Bottom Status Bar */}
+                <div
+                  style={{
+                    padding: '9px 14px',
+                    borderTop: '1px solid rgba(0, 0, 0, 0.07)',
+                    backgroundColor: parsed.tokens.length > 0 ? '#F2FBF4' : '#F8F8FA',
+                    fontSize: '12px',
+                    transition: 'background-color 0.2s ease',
+                  }}
+                >
+                  {parsed.tokens.length > 0 ? (
+                    <>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', color: '#1B5E20', fontWeight: 700 }}>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <CheckCircle2 size={14} /> {parsed.tokens.length} foto siap dicari
                         </span>
-                      ))}
-                      {parsed.tokens.length > 12 && (
-                        <span style={{ fontSize: '11px', fontWeight: 700, color: '#2E7D32', padding: '2px 6px' }}>
-                          +{parsed.tokens.length - 12} lainnya
+                        <span style={{ fontSize: '11.5px', fontWeight: 500, color: '#2E7D32' }}>
+                          {parsed.rangesExpanded > 0 ? `${parsed.rangesExpanded} rentang diurai · ` : ''}
+                          {parsed.duplicatesRemoved > 0 ? `${parsed.duplicatesRemoved} dobel dibuang` : 'Langsung pilih folder di bawah'}
                         </span>
-                      )}
-                    </div>
-                  </>
-                ) : (
-                  <span style={{ color: 'var(--text-tertiary)' }}>
-                    Otomatis membaca nama foto penuh (<code>IMG_4821.JPG</code>), 4 angka terakhir (<code>4821</code>), maupun rentang (<code>4821-4825</code>). Tanggal & jam WA otomatis diabaikan.
-                  </span>
-                )}
+                      </div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px', marginTop: '7px' }}>
+                        {parsed.tokens.slice(0, 12).map((tok) => (
+                          <span
+                            key={tok}
+                            style={{
+                              fontSize: '11px',
+                              fontWeight: 600,
+                              padding: '2px 8px',
+                              borderRadius: '6px',
+                              backgroundColor: '#FFFFFF',
+                              border: '1px solid rgba(46, 125, 50, 0.25)',
+                              color: '#1B5E20',
+                              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                            }}
+                          >
+                            {tok}
+                          </span>
+                        ))}
+                        {parsed.tokens.length > 12 && (
+                          <span style={{ fontSize: '11px', fontWeight: 700, color: '#2E7D32', padding: '2px 6px' }}>
+                            +{parsed.tokens.length - 12} lainnya
+                          </span>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <span style={{ color: '#86868B', lineHeight: 1.45, display: 'block' }}>
+                      Otomatis membaca nama foto penuh (<code style={{ color: '#1D1D1F' }}>IMG_4821.JPG</code>), 4 angka terakhir (<code style={{ color: '#1D1D1F' }}>4821</code>), maupun rentang (<code style={{ color: '#1D1D1F' }}>4821-4825</code>). Tanggal & jam WA diabaikan.
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
 
