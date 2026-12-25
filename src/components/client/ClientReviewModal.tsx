@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { CheckCircle2, MessageCircle, Trash2, ArrowLeft } from 'lucide-react';
+import { CheckCircle2, MessageCircle, Trash2, ArrowLeft, Loader2, AlertCircle } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { Modal } from '../Modal';
 import type { Photo, Project, StudioProfile } from '../../types';
+import type { CloudWriteResult } from '../../services/supabase';
 
 interface ClientReviewModalProps {
   isOpen: boolean;
@@ -12,7 +13,7 @@ interface ClientReviewModalProps {
   selectedFileNames: string[];
   studio: StudioProfile;
   onRemovePhoto: (filename: string) => void;
-  onSubmitFinal: () => void;
+  onSubmitFinal: () => Promise<CloudWriteResult>;
 }
 
 export const ClientReviewModal: React.FC<ClientReviewModalProps> = ({
@@ -26,20 +27,38 @@ export const ClientReviewModal: React.FC<ClientReviewModalProps> = ({
   onSubmitFinal,
 }) => {
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const selectedPhotos = photos.filter((p) => selectedFileNames.includes(p.name));
 
-  const handleConfirmSubmit = () => {
-    onSubmitFinal();
-    setIsSubmitted(true);
-    // Trigger confetti celebration!
+  const handleConfirmSubmit = async () => {
+    if (isSubmitting) return;
+    if (selectedFileNames.length === 0) {
+      setSubmitError('Pilih minimal 1 foto terlebih dahulu sebelum mengirim.');
+      return;
+    }
+    setIsSubmitting(true);
+    setSubmitError(null);
     try {
-      confetti({
-        particleCount: 80,
-        spread: 70,
-        origin: { y: 0.6 },
-        colors: ['#FF2D55', '#34C759', '#007AFF', '#FF9500'],
-      });
-    } catch {}
+      const res = await onSubmitFinal();
+      if (!res.ok) {
+        setSubmitError(res.error || 'Gagal mengirim pilihan ke server. Periksa koneksi internet Anda lalu coba lagi.');
+        return;
+      }
+      setIsSubmitted(true);
+      try {
+        confetti({
+          particleCount: 80,
+          spread: 70,
+          origin: { y: 0.6 },
+          colors: ['#FF2D55', '#34C759', '#007AFF', '#FF9500'],
+        });
+      } catch {}
+    } catch {
+      setSubmitError('Koneksi terputus saat mengirim pilihan. Coba lagi sebentar ya.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const rawWhatsapp = (project.studioWhatsapp || studio.whatsapp || '').replace(/[^0-9]/g, '');
@@ -170,10 +189,32 @@ Mohon segera diproses ya kak. Terima kasih! ✨`;
             ))}
           </div>
 
+          {submitError && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '8px',
+                padding: '10px 12px',
+                borderRadius: '12px',
+                backgroundColor: '#FEF2F2',
+                border: '1px solid #FECACA',
+                color: '#991B1B',
+                fontSize: '13px',
+                marginBottom: '14px',
+                lineHeight: 1.45,
+              }}
+            >
+              <AlertCircle size={16} style={{ flexShrink: 0, marginTop: '2px' }} />
+              <span>{submitError}</span>
+            </div>
+          )}
+
           {/* Action Buttons */}
           <div style={{ display: 'flex', gap: '12px' }}>
             <button
               onClick={onClose}
+              disabled={isSubmitting}
               className="pill-btn pill-btn-secondary"
               style={{ flex: 1 }}
             >
@@ -181,6 +222,7 @@ Mohon segera diproses ya kak. Terima kasih! ✨`;
             </button>
             <button
               onClick={handleConfirmSubmit}
+              disabled={isSubmitting || selectedFileNames.length === 0}
               className="pill-btn"
               style={{
                 flex: 1.5,
@@ -190,10 +232,17 @@ Mohon segera diproses ya kak. Terima kasih! ✨`;
                 color: '#FFFFFF',
                 boxShadow: `0 6px 20px ${studioAccent}55`,
                 fontWeight: 700,
+                opacity: isSubmitting || selectedFileNames.length === 0 ? 0.7 : 1,
                 transition: 'all 0.2s ease',
               }}
             >
-              Gas Kirim Pilihan 🚀
+              {isSubmitting ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" /> Menyimpan...
+                </>
+              ) : (
+                'Gas Kirim Pilihan 🚀'
+              )}
             </button>
           </div>
         </div>

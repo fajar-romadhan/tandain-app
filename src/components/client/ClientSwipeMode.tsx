@@ -100,6 +100,7 @@ export const ClientSwipeMode: React.FC<ClientSwipeModeProps> = ({
   }, [currentIndex]);
 
   const handleDownload = async (photo: Photo) => {
+    if (hasWatermark) return;
     if (!photo || downloadingId) return;
     setDownloadingId(photo.id);
     setDownloadToast(`Mengunduh ${photo.name} HD...`);
@@ -923,43 +924,45 @@ export const ClientSwipeMode: React.FC<ClientSwipeModeProps> = ({
                 </p>
               </div>
 
-              {/* Direct Card Download HD Button */}
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleDownload(currentPhoto);
-                }}
-                disabled={downloadingId === currentPhoto.id}
-                style={{
-                  flexShrink: 0,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '7px 13px',
-                  borderRadius: '9999px',
-                  backgroundColor: 'rgba(255, 255, 255, 0.2)',
-                  backdropFilter: 'blur(12px)',
-                  WebkitBackdropFilter: 'blur(12px)',
-                  border: '1px solid rgba(255, 255, 255, 0.35)',
-                  color: '#FFFFFF',
-                  fontSize: '12.5px',
-                  fontWeight: 600,
-                  cursor: downloadingId === currentPhoto.id ? 'wait' : 'pointer',
-                  boxShadow: '0 2px 8px rgba(0,0,0,0.35)',
-                  transition: 'all 0.18s ease',
-                  pointerEvents: 'auto',
-                }}
-                title="Unduh foto resolusi HD asli dari Google Drive"
-                aria-label={`Unduh ${currentPhoto.name} HD`}
-              >
-                {downloadingId === currentPhoto.id ? (
-                  <Loader2 size={14} className="animate-spin" />
-                ) : (
-                  <Download size={14} />
-                )}
-                <span>{downloadingId === currentPhoto.id ? 'Mengunduh...' : 'Unduh HD'}</span>
-              </button>
+              {/* Direct Card Download HD Button — disembunyikan saat Watermark aktif */}
+              {!hasWatermark && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleDownload(currentPhoto);
+                  }}
+                  disabled={downloadingId === currentPhoto.id}
+                  style={{
+                    flexShrink: 0,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '7px 13px',
+                    borderRadius: '9999px',
+                    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+                    backdropFilter: 'blur(12px)',
+                    WebkitBackdropFilter: 'blur(12px)',
+                    border: '1px solid rgba(255, 255, 255, 0.35)',
+                    color: '#FFFFFF',
+                    fontSize: '12.5px',
+                    fontWeight: 600,
+                    cursor: downloadingId === currentPhoto.id ? 'wait' : 'pointer',
+                    boxShadow: '0 2px 8px rgba(0,0,0,0.35)',
+                    transition: 'all 0.18s ease',
+                    pointerEvents: 'auto',
+                  }}
+                  title="Unduh foto resolusi HD asli dari Google Drive"
+                  aria-label={`Unduh ${currentPhoto.name} HD`}
+                >
+                  {downloadingId === currentPhoto.id ? (
+                    <Loader2 size={14} className="animate-spin" />
+                  ) : (
+                    <Download size={14} />
+                  )}
+                  <span>{downloadingId === currentPhoto.id ? 'Mengunduh...' : 'Unduh HD'}</span>
+                </button>
+              )}
             </div>
 
             {/* Bumble-Style Swipe Right Stamp (PILIH ❤️) */}
@@ -1133,34 +1136,36 @@ export const ClientSwipeMode: React.FC<ClientSwipeModeProps> = ({
           <RotateCcw size={19} />
         </button>
 
-        {/* Download HD Button (Ergonomic Thumb Access) */}
-        <button
-          onClick={() => currentPhoto && handleDownload(currentPhoto)}
-          disabled={!currentPhoto || downloadingId === currentPhoto.id}
-          style={{
-            width: '48px',
-            height: '48px',
-            borderRadius: '50%',
-            backgroundColor: 'rgba(255, 255, 255, 0.12)',
-            border: '1px solid rgba(255, 255, 255, 0.25)',
-            boxShadow: '0 4px 14px rgba(0,0,0,0.3)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: '#FFFFFF',
-            cursor: !currentPhoto ? 'not-allowed' : 'pointer',
-            opacity: !currentPhoto ? 0.4 : 1,
-            transition: 'transform 0.15s ease, background-color 0.15s ease',
-          }}
-          aria-label="Unduh foto resolusi HD asli"
-          title="Unduh Foto HD Asli (Google Drive)"
-        >
-          {downloadingId === currentPhoto?.id ? (
-            <Loader2 size={20} className="animate-spin" />
-          ) : (
-            <Download size={20} />
-          )}
-        </button>
+        {/* Download HD Button (Ergonomic Thumb Access) — disembunyikan saat Watermark aktif */}
+        {!hasWatermark && (
+          <button
+            onClick={() => currentPhoto && handleDownload(currentPhoto)}
+            disabled={!currentPhoto || downloadingId === currentPhoto.id}
+            style={{
+              width: '48px',
+              height: '48px',
+              borderRadius: '50%',
+              backgroundColor: 'rgba(255, 255, 255, 0.12)',
+              border: '1px solid rgba(255, 255, 255, 0.25)',
+              boxShadow: '0 4px 14px rgba(0,0,0,0.3)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#FFFFFF',
+              cursor: !currentPhoto ? 'not-allowed' : 'pointer',
+              opacity: !currentPhoto ? 0.4 : 1,
+              transition: 'transform 0.15s ease, background-color 0.15s ease',
+            }}
+            aria-label="Unduh foto resolusi HD asli"
+            title="Unduh Foto HD Asli (Google Drive)"
+          >
+            {downloadingId === currentPhoto?.id ? (
+              <Loader2 size={20} className="animate-spin" />
+            ) : (
+              <Download size={20} />
+            )}
+          </button>
+        )}
 
         {/* Heart / Choose (Right) Button */}
         <button

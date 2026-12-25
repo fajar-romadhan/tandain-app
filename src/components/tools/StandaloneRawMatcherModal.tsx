@@ -35,7 +35,7 @@ import {
   type MatchedFile,
   type RawTargetTypes,
 } from '../../services/rawMatcher';
-import { formatAsTxtList, downloadBlobFile } from '../../services/exportList';
+import { formatAsTxtList, formatAsLightroomFilter, downloadBlobFile } from '../../services/exportList';
 
 interface StandaloneRawMatcherModalProps {
   isOpen: boolean;
@@ -110,11 +110,18 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
   const [matched, setMatched] = useState<MatchedFile[]>([]);
   const [missing, setMissing] = useState<string[]>([]);
   const [duplicateWarnings, setDuplicateWarnings] = useState<string[]>([]);
+  const [sameFileMergedTokens, setSameFileMergedTokens] = useState<Array<{ token: string; matchedFile: string }>>([]);
+  const [skippedDeepFolders, setSkippedDeepFolders] = useState<string[]>([]);
+  const [unreadableFileCount, setUnreadableFileCount] = useState(0);
   const [totalScannedFiles, setTotalScannedFiles] = useState(0);
   const [totalBytes, setTotalBytes] = useState(0);
   const [doneSummary, setDoneSummary] = useState<string>('');
+  const [copyErrors, setCopyErrors] = useState<string[]>([]);
+  const [unverifiedFiles, setUnverifiedFiles] = useState<string[]>([]);
+  const [verifiedCount, setVerifiedCount] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedList, setCopiedList] = useState(false);
+  const [copiedLrFilter, setCopiedLrFilter] = useState(false);
   const [copiedMissing, setCopiedMissing] = useState(false);
   const [copiedLaptopLink, setCopiedLaptopLink] = useState(false);
   const safariInputRef = useRef<HTMLInputElement | null>(null);
@@ -139,9 +146,15 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
     setMatched([]);
     setMissing([]);
     setDuplicateWarnings([]);
+    setSameFileMergedTokens([]);
+    setSkippedDeepFolders([]);
+    setUnreadableFileCount(0);
     setTotalScannedFiles(0);
     setTotalBytes(0);
     setDoneSummary('');
+    setCopyErrors([]);
+    setUnverifiedFiles([]);
+    setVerifiedCount(0);
     setErrorMsg(null);
   };
 
@@ -161,11 +174,14 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
     try {
       const res = await scanFolderChrome(parsed.tokens, targetTypes, setProgress, {
         allowNumberSuffixMatch: allowSuffixMatch,
-        maxDepth: 5,
+        maxDepth: 10,
       });
       setMatched(res.matched);
       setMissing(res.missing);
       setDuplicateWarnings(res.duplicateWarnings);
+      setSameFileMergedTokens(res.sameFileMergedTokens);
+      setSkippedDeepFolders(res.skippedDeepFolders);
+      setUnreadableFileCount(res.unreadableFileCount);
       setTotalScannedFiles(res.totalScannedFiles);
       setTotalBytes(res.totalBytes);
       setStep('scanned');
@@ -191,6 +207,9 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
       setMatched(res.matched);
       setMissing(res.missing);
       setDuplicateWarnings(res.duplicateWarnings);
+      setSameFileMergedTokens(res.sameFileMergedTokens);
+      setSkippedDeepFolders(res.skippedDeepFolders);
+      setUnreadableFileCount(res.unreadableFileCount);
       setTotalScannedFiles(res.totalScannedFiles);
       setTotalBytes(res.totalBytes);
       setStep('scanned');
@@ -218,9 +237,15 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
         setStep('error');
         return;
       }
-      const warnText = res.errors.length > 0 ? ` (${res.errors.length} file gagal disalin)` : '';
+      setCopyErrors(res.errors);
+      setUnverifiedFiles(res.unverifiedFiles);
+      setVerifiedCount(res.verifiedCount);
+      const warnParts: string[] = [];
+      if (res.errors.length > 0) warnParts.push(`${res.errors.length} gagal disalin`);
+      if (res.unverifiedFiles.length > 0) warnParts.push(`${res.unverifiedFiles.length} ukuran tidak cocok`);
+      const warnText = warnParts.length > 0 ? ` (${warnParts.join(', ')})` : '';
       setDoneSummary(
-        `${res.copiedCount} foto berhasil disalin ke folder baru "${res.destFolderName}"${warnText}. File asli di harddisk/SD Card Anda tetap utuh.`
+        `${res.copiedCount} dari ${matched.length} foto disalin ke folder baru "${res.destFolderName}"${warnText}. File asli di harddisk/SD Card Anda tetap utuh.`
       );
       setStep('done');
     } catch (err: any) {
@@ -255,6 +280,13 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
     navigator.clipboard.writeText(names.join('\n'));
     setCopiedList(true);
     setTimeout(() => setCopiedList(false), 2000);
+  };
+
+  const handleCopyLightroomFilter = () => {
+    const names = matched.length > 0 ? matched.map((m) => m.name) : parsed.tokens;
+    navigator.clipboard.writeText(formatAsLightroomFilter(names));
+    setCopiedLrFilter(true);
+    setTimeout(() => setCopiedLrFilter(false), 2400);
   };
 
   const handleCopyMissingWa = () => {
@@ -1038,6 +1070,17 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
                   ⚠️ Ditemukan {duplicateWarnings.length} nomor foto dengan nama sama di folder berbeda — semuanya tetap disalin dan otomatis diberi nama folder di depannya agar tidak saling menimpa.
                 </p>
               )}
+              {sameFileMergedTokens.length > 0 && (
+                <p style={{ fontSize: '12px', color: '#1E40AF', marginTop: '8px', lineHeight: 1.5 }}>
+                  ℹ️ {sameFileMergedTokens.length} nomor di chat WA merujuk ke file yang sama ({sameFileMergedTokens.slice(0, 4).map((x) => `${x.token} → ${x.matchedFile}`).join(', ')}{sameFileMergedTokens.length > 4 ? ', ...' : ''}), jadi disalin 1 kali saja.
+                </p>
+              )}
+              {(skippedDeepFolders.length > 0 || unreadableFileCount > 0) && (
+                <p style={{ fontSize: '12px', color: '#92400E', marginTop: '8px', lineHeight: 1.5 }}>
+                  ⚠️ Catatan scan: {skippedDeepFolders.length > 0 ? `${skippedDeepFolders.length} subfolder terlalu dalam dilewati. ` : ''}
+                  {unreadableFileCount > 0 ? `${unreadableFileCount} file tidak bisa dibaca sistem dilewati.` : ''}
+                </p>
+              )}
             </div>
 
             {matched.length > 0 && (
@@ -1082,6 +1125,24 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
                   </p>
                 )}
 
+                <button
+                  type="button"
+                  onClick={handleCopyLightroomFilter}
+                  className="pill-btn pill-btn-secondary"
+                  style={{
+                    width: '100%',
+                    height: '42px',
+                    fontSize: '13px',
+                    fontWeight: 700,
+                    justifyContent: 'center',
+                    gap: '6px',
+                  }}
+                  title="Tempel langsung ke Lightroom Classic → Library Filter → Text → Filename → Contains"
+                >
+                  {copiedLrFilter ? <Check size={15} color="#16A34A" /> : <Copy size={15} />}
+                  {copiedLrFilter ? 'Filter Lightroom Tersalin! (Paste di Library Filter)' : 'Salin Filter Lightroom (1 Baris)'}
+                </button>
+
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                   <button
                     type="button"
@@ -1118,25 +1179,79 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
         {/* ─── STEP 4: DONE ──────────────────────────────────────────────── */}
         {step === 'done' && (
           <div style={{ textAlign: 'center', padding: '16px 8px' }}>
-            <div
-              style={{
-                width: '60px',
-                height: '60px',
-                borderRadius: '50%',
-                backgroundColor: '#E8F5E9',
-                color: '#2E7D32',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                margin: '0 auto 14px',
-              }}
-            >
-              <CheckCircle2 size={32} />
-            </div>
-            <h4 style={{ fontSize: '18px', fontWeight: 800, marginBottom: '6px' }}>Semua Foto Sudah Tersalin!</h4>
-            <p style={{ fontSize: '13.5px', color: 'var(--text-secondary)', lineHeight: 1.55, marginBottom: '18px' }}>
-              {doneSummary}
-            </p>
+            {(() => {
+              const hasPartialIssue = copyErrors.length > 0 || unverifiedFiles.length > 0;
+              return (
+                <>
+                  <div
+                    style={{
+                      width: '60px',
+                      height: '60px',
+                      borderRadius: '50%',
+                      backgroundColor: hasPartialIssue ? '#FEF3C7' : '#E8F5E9',
+                      color: hasPartialIssue ? '#B45309' : '#2E7D32',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      margin: '0 auto 14px',
+                    }}
+                  >
+                    {hasPartialIssue ? <AlertCircle size={32} /> : <CheckCircle2 size={32} />}
+                  </div>
+                  <h4 style={{ fontSize: '18px', fontWeight: 800, marginBottom: '6px', color: hasPartialIssue ? '#92400E' : 'var(--text)' }}>
+                    {hasPartialIssue ? 'Salin Selesai dengan Peringatan' : 'Semua Foto Sudah Tersalin!'}
+                  </h4>
+                  <p style={{ fontSize: '13.5px', color: 'var(--text-secondary)', lineHeight: 1.55, marginBottom: '12px' }}>
+                    {doneSummary}
+                  </p>
+                  {verifiedCount > 0 && !hasPartialIssue && (
+                    <div
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '6px 12px',
+                        borderRadius: '999px',
+                        backgroundColor: '#DCFCE7',
+                        color: '#166534',
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        marginBottom: '16px',
+                      }}
+                    >
+                      <ShieldCheck size={14} /> {verifiedCount}/{matched.length} file terverifikasi utuh (ukuran 100% cocok)
+                    </div>
+                  )}
+                  {hasPartialIssue && (
+                    <div
+                      style={{
+                        textAlign: 'left',
+                        padding: '12px 14px',
+                        borderRadius: '12px',
+                        backgroundColor: '#FFFBEB',
+                        border: '1px solid #FDE68A',
+                        marginBottom: '16px',
+                        fontSize: '12px',
+                        color: '#92400E',
+                        lineHeight: 1.5,
+                      }}
+                    >
+                      <p style={{ fontWeight: 700, margin: '0 0 6px' }}>Daftar file yang perlu dicek ulang:</p>
+                      <ul style={{ margin: 0, paddingLeft: '18px' }}>
+                        {[...copyErrors, ...unverifiedFiles].slice(0, 10).map((item, idx) => (
+                          <li key={idx}>{item}</li>
+                        ))}
+                      </ul>
+                      {copyErrors.length + unverifiedFiles.length > 10 && (
+                        <p style={{ margin: '6px 0 0', fontWeight: 600 }}>
+                          +{copyErrors.length + unverifiedFiles.length - 10} file lainnya
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
 
             {onCreateGallery && (
               <div

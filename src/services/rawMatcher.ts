@@ -4,12 +4,28 @@ import type { MatchingResult } from '../types';
 export const RAW_EXTENSIONS = [
   'cr2', 'cr3', 'crw', 'nef', 'nrw', 'arw', 'srf', 'sr2', 'raf', 'orf',
   'rw2', 'pef', 'dng', 'srw', 'x3f', '3fr', 'fff', 'iiq', 'mos', 'rwl',
-  'erf', 'kdc', 'dcr', 'mrw', 'mef',
+  'erf', 'kdc', 'dcr', 'mrw', 'mef', 'gpr', 'bay', 'cap', 'eip',
 ];
 
-export const JPG_EXTENSIONS = ['jpg', 'jpeg'];
+export const JPG_EXTENSIONS = ['jpg', 'jpeg', 'heic', 'png', 'tif', 'tiff', 'webp'];
 
 export type RawTargetTypes = 'raw' | 'jpg' | 'both';
+
+const SYSTEM_IGNORED_DIRS = new Set([
+  '.trash',
+  '.trashes',
+  '.spotlight-v100',
+  '.fseventsd',
+  '__macosx',
+  '$recycle.bin',
+  'system volume information',
+]);
+
+const NON_PHOTO_PREFIX_WORDS = new Set([
+  'jan', 'feb', 'mar', 'apr', 'mei', 'may', 'jun', 'jul', 'agu', 'ags', 'aug',
+  'sep', 'sept', 'okt', 'oct', 'nov', 'des', 'dec',
+  'iso', 'px', 'mb', 'gb', 'kb', 'mm', 'cm', 'km', 'rp', 'idr', 'wa', 'hp', 'no',
+]);
 
 export const isFileSystemAccessSupported = (): boolean => {
   return typeof window !== 'undefined' && 'showDirectoryPicker' in window;
@@ -17,14 +33,45 @@ export const isFileSystemAccessSupported = (): boolean => {
 
 // Extracts the base filename without extension: "IMG_4821.JPG" -> "img_4821"
 export const getBaseName = (filename: string): string => {
-  const dotIndex = filename.lastIndexOf('.');
-  if (dotIndex <= 0) return filename.toLowerCase();
-  return filename.substring(0, dotIndex).toLowerCase();
+  const trimmed = filename.trim();
+  const dotIndex = trimmed.lastIndexOf('.');
+  if (dotIndex <= 0) return trimmed.toLowerCase();
+  const ext = trimmed.substring(dotIndex + 1).toLowerCase();
+  if (/^[a-z0-9]{2,5}$/.test(ext)) {
+    return trimmed.substring(0, dotIndex).toLowerCase();
+  }
+  return trimmed.toLowerCase();
 };
 
-// Extract trailing numeric sequence from a filename base: "img_04821" -> "04821"
+// Normalize common copy/edit suffixes like "img_4821 (1)" or "img_4821-edit"
+const normalizeComparableBase = (base: string): string => {
+  return base
+    .toLowerCase()
+    .replace(/\s*\(\d+\)\s*$/g, '')
+    .replace(/(?:[_-](?:edit|edited|final|fix|copy|enhanced-nr|enhanced|nr))+$/gi, '')
+    .trim();
+};
+
+// Canonicalize camera prefix variants: Canon AdobeRGB "_MG_" <-> "IMG_", Sony "DSC_" <-> "DSC0"
+const canonicalizeCameraPrefix = (base: string): string[] => {
+  const variants = new Set<string>([base]);
+  const cleaned = normalizeComparableBase(base);
+  variants.add(cleaned);
+
+  if (cleaned.startsWith('_mg_')) variants.add('img_' + cleaned.slice(4));
+  if (cleaned.startsWith('img_')) variants.add('_mg_' + cleaned.slice(4));
+  if (/^dsc_\d+$/.test(cleaned)) variants.add('dsc0' + cleaned.slice(4));
+  if (/^dsc0\d+$/.test(cleaned)) variants.add('dsc_' + cleaned.slice(4));
+  if (/^dscf0\d+$/.test(cleaned)) variants.add('dscf' + cleaned.slice(5));
+  if (/^dscf\d+$/.test(cleaned)) variants.add('dscf0' + cleaned.slice(4));
+
+  return Array.from(variants);
+};
+
+// Extract trailing numeric sequence from a filename base: "img_04821 (1)" -> "04821"
 const extractTrailingDigits = (base: string): string => {
-  const m = base.match(/(\d+)$/);
+  const cleaned = normalizeComparableBase(base);
+  const m = cleaned.match(/(\d+)$/);
   return m ? m[1] : '';
 };
 
@@ -53,6 +100,9 @@ export interface ScanResult {
   matched: MatchedFile[];
   missing: string[];
   duplicateWarnings: string[];
+  sameFileMergedTokens: Array<{ token: string; matchedFile: string }>;
+  skippedDeepFolders: string[];
+  unreadableFileCount: number;
   totalScannedFiles: number;
   totalBytes: number;
 }
@@ -72,79 +122,150 @@ export const parsePhotoListFromText = (rawText: string): ParsedPhotoList => {
     return { tokens: [], duplicatesRemoved: 0, rangesExpanded: 0 };
   }
 
-  let cleaned = rawText;
+  let cleaned = rawText.replace(/\r\n/g, '\n');
 
-  // 1. Remove WhatsApp export timestamps like "[14.32, 25/12/2026] Nama:" or "25/12/26 14:32 -"
+  // 1. Remove WhatsApp export timestamps like "[14.32, 25/12/2026] Nama:" or "25/12/26, 14:32 - Nama:"
   cleaned = cleaned.replace(/\[[^\]]*\d{1,2}[.:]\d{2}[^\]]*\][^:\n]*:/g, '\n');
-  cleaned = cleaned.replace(/\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b/g, ' ');
-  cleaned = cleaned.replace(/\b\d{4}[/-]\d{1,2}[/-]\d{1,2}\b/g, ' ');
-  cleaned = cleaned.replace(/\b\d{1,2}[:.]\d{2}(?::\d{2})?\s*(?:am|pm|wib|wita|wit)?\b/gi, ' ');
+  cleaned = cleaned.replace(/(^|\n)\d{1,2}[/-]\d{1,2}[/-]\d{2,4},?\s+\d{1,2}[.:]\d{2}(?:\s*(?:am|pm))?\s*-\s*[^:\n]*:/gi, '$1');
 
-  // 2. Remove phone numbers (08xxxx / +628xxxx / 628xxxx with 9+ digits)
-  cleaned = cleaned.replace(/(?:\+?62|0)8\d[\d\s-]{7,14}\b/g, ' ');
+  // Remove standalone dates & times ONLY when not glued to a filename (avoid stripping 2026.05.12_IMG_4821.JPG)
+  cleaned = cleaned.replace(/(^|[\s,(])(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})(?=[\s,).;]|$)/g, '$1 ');
+  cleaned = cleaned.replace(/(^|[\s,(])(\d{4}[/-]\d{1,2}[/-]\d{1,2})(?=[\s,).;]|$)/g, '$1 ');
+  cleaned = cleaned.replace(/(^|[\s,(])(\d{1,2}:\d{2}(?::\d{2})?\s*(?:am|pm|wib|wita|wit)?)(?=[\s,).;]|$)/gi, '$1 ');
+  cleaned = cleaned.replace(/(^|[\s,(])(\d{1,2}\.\d{2}\s*(?:am|pm|wib|wita|wit))(?=[\s,).;]|$)/gi, '$1 ');
 
-  // 3. Remove numbered list prefixes at line starts ("1. ", "2) ", "15 - ")
-  cleaned = cleaned.replace(/(^|\n)\s*\d{1,3}\s*[.)]\s+/g, '$1');
+  // Remove explicit date-context years ("25 Des 2026", "Januari 2025", "tahun 2026")
+  // WITHOUT dropping real 4-digit photo numbers like 2024 or 2025 in a photo list!
+  const monthPattern = '(?:jan(?:uari)?|feb(?:ruari)?|mar(?:et)?|apr(?:il)?|mei|may|jun(?:i)?|jul(?:i)?|agu(?:stus)?|ags|aug|sep(?:tember)?|okt(?:ober)?|oct|nov(?:ember)?|des(?:ember)?|dec)';
+  cleaned = cleaned.replace(new RegExp(`\\b\\d{1,2}[ \\t]+${monthPattern}[ \\t]+(?:19|20)\\d{2}\\b`, 'gi'), ' ');
+  cleaned = cleaned.replace(new RegExp(`\\b${monthPattern}[ \\t]+(?:19|20)\\d{2}\\b`, 'gi'), ' ');
+  cleaned = cleaned.replace(/\b(?:tahun|thn|th\.?)[ \t]+(?:19|20)\d{2}\b/gi, ' ');
+
+  // 2. Remove Indonesian phone numbers ONLY on the same line (never across \n!) and strictly 10-15 digits
+  // Prevents destroying photo lists like "0812\n0815\n0820" or ranges like "0812 - 0815"
+  cleaned = cleaned.replace(/(?:\+?62|0)8\d(?:[ \t-]?\d){8,13}\b/g, (match) => {
+    const digitsOnly = match.replace(/\D/g, '');
+    // Reject 8-digit range like "0812 - 0815" (only 8 digits total)
+    if (digitsOnly.length < 10) return match;
+    return ' ';
+  });
+
+  // 3. Remove numbered list prefixes at line starts carefully:
+  //    - 1-2 digits ("1. ", "25) ") always treated as list index ONLY when followed by more content on the same line
+  //    - 3 digits ("101. ") ONLY stripped when another photo token (letters+digits or >=3 digits) follows on the same line
+  //    Prevents stripping photo numbers like "421. yang ini edit halus ya"
+  cleaned = cleaned.replace(/(^|\n)[ \t]*(\d{1,3})[ \t]*[.)][ \t]+([^\n]+)/g, (full, prefix: string, numStr: string, rest: string) => {
+    const hasPhotoTokenInRest = /[A-Za-z_][A-Za-z0-9_-]*\d{2,}|\b\d{3,8}\b/.test(rest);
+    if (numStr.length <= 2 && hasPhotoTokenInRest) {
+      return `${prefix}${rest}`;
+    }
+    if (numStr.length === 3 && hasPhotoTokenInRest) {
+      return `${prefix}${rest}`;
+    }
+    return full;
+  });
 
   const rawTokens: string[] = [];
   let rangesExpanded = 0;
 
-  // 4. Expand numeric ranges like "IMG_4821-IMG_4825", "IMG_4821-4825", or "4821-4825"
-  // Cap expansion to max 200 items per range to avoid freezing on accidental large ranges
+  const allExts = [...RAW_EXTENSIONS, ...JPG_EXTENSIONS].join('|');
+
+  // 4. Expand numeric ranges:
+  //    Supports:
+  //    - "IMG_4821-IMG_4825", "IMG_4821.JPG - IMG_4825.JPG"
+  //    - "R5_001 - R5_005", "A7IV_0120-0125"
+  //    - "IMG_4821-25" (shorthand end digits -> IMG_4821..IMG_4825)
+  //    - "4821-4825", "4821-25", "0812 - 0815", "4821 s/d 4825"
+  const rangeRegex = new RegExp(
+    `\\b((?:[A-Za-z_][A-Za-z0-9_\\-.]{0,30}?[_\\-.])|[A-Za-z_]{1,12})?(\\d{2,8})(?:\\.(?:${allExts}))?[ \\t]*(?:-|–|—|s\\/d|sd|sampai|to)[ \\t]*(?:(?:[A-Za-z_][A-Za-z0-9_\\-.]{0,30}?[_\\-.])|[A-Za-z_]{1,12})?(\\d{1,8})(?:\\.(?:${allExts}))?\\b`,
+    'gi',
+  );
+
   cleaned = cleaned.replace(
-    /\b([A-Za-z_]*?)(\d{3,6})\s*(?:-|–|—|s\/d|sd|sampai|to)\s*(?:[A-Za-z_]*?)(\d{3,6})\b/gi,
-    (fullMatch, prefix: string, startStr: string, endStr: string) => {
+    rangeRegex,
+    (fullMatch, prefix: string | undefined, startStr: string, endStr: string) => {
+      const safePrefix = prefix || '';
+      // Avoid accidental tiny non-photo ranges like "1-2" or "10-12" without a prefix
+      if (!safePrefix && startStr.length < 3) return fullMatch;
+
+      let resolvedEndStr = endStr;
+      // Shorthand expansion: e.g. "4821-25" -> "4825", "IMG_4821-25" -> "IMG_4825"
+      if (endStr.length < startStr.length) {
+        const head = startStr.slice(0, startStr.length - endStr.length);
+        resolvedEndStr = `${head}${endStr}`;
+      }
+
       const startNum = parseInt(startStr, 10);
-      const endNum = parseInt(endStr, 10);
-      if (isNaN(startNum) || isNaN(endNum) || endNum < startNum || endNum - startNum > 200) {
+      const endNum = parseInt(resolvedEndStr, 10);
+      if (isNaN(startNum) || isNaN(endNum) || endNum < startNum || endNum - startNum > 250) {
         return fullMatch;
       }
+
       const padLen = startStr.length;
       for (let n = startNum; n <= endNum; n++) {
-        rawTokens.push(`${prefix}${String(n).padStart(padLen, '0')}`);
+        rawTokens.push(`${safePrefix}${String(n).padStart(padLen, '0')}`);
       }
       rangesExpanded++;
       return ' ';
     },
   );
 
-  // 5. Extract explicit filenames with photo extensions (e.g., "IMG_4821.JPG", "DSC 0012.ARW")
-  const allExts = [...RAW_EXTENSIONS, ...JPG_EXTENSIONS, 'png', 'webp', 'heic'].join('|');
-  const fileWithExtRegex = new RegExp(`([A-Za-z0-9_][A-Za-z0-9_\\-]{1,60}\\.(?:${allExts}))\\b`, 'gi');
+  // 5. Extract explicit filenames with photo extensions
+  //    Supports spaces ("DSC 0012.ARW"), parens ("IMG_4821 (1).JPG"), and dots ("2026.05.12_IMG_4821.JPG")
+  const fileWithExtRegex = new RegExp(
+    `([A-Za-z0-9_](?:[A-Za-z0-9_.\\-()]|[ \\t](?=[A-Za-z0-9_(])){0,80}?\\.(?:${allExts}))(?![A-Za-z0-9_])`,
+    'gi',
+  );
   cleaned = cleaned.replace(fileWithExtRegex, (m) => {
+    const trimmed = m.trim();
+    // Avoid capturing leading chat sentence words before the actual filename when separated by space
+    // e.g. "pilih DSC 0012.ARW" -> keep "DSC 0012.ARW" or "IMG_4821 (1).JPG"
+    const cleanFile = trimmed.replace(/^(?:pilih|foto|file|no|nomor|yang|dan|ini|kak|mas|mba|mbak|buat|edit|untuk|di|ke)\s+/gi, '');
+    rawTokens.push(cleanFile.trim());
+    return ' ';
+  });
+
+  // 6. Extract camera/project-style prefixed IDs without extension:
+  //    Supports alphanumeric prefixes ("R5_0456", "R5A_1102", "A7IV_0123", "Z6_0789", "CAM1_0999"),
+  //    long prefixes ("PREWEDDING_0123", "WISUDA_RINA_045"), and 7-8 digit IDs ("P1010123", "IMG_20260410_0123")
+  cleaned = cleaned.replace(/\b([A-Za-z_][A-Za-z0-9_-]{0,36}?\d{2,8})\b/g, (m) => {
+    const lower = m.toLowerCase();
+    // Skip common units / resolutions / camera settings / month+year like "1080p", "iso800", "f28", "50mm", "des2026"
+    if (/^(?:\d+[pk]|iso\d+|f\d{1,2}|v\d{1,2}|mp\d+)$/i.test(lower)) return m;
+    if (/^\d+(?:px|kb|mb|gb|tb|mm|cm|fps|hz|bit)$/i.test(lower)) return m;
+    const prefixPart = lower.replace(/[_-]?\d+$/, '');
+    if (NON_PHOTO_PREFIX_WORDS.has(prefixPart)) return m;
+    // Require at least 3 trailing digits OR a separator (_/-) before 2+ digits so words like "h1"/"a4" are skipped
+    const hasSep = /[_-]\d{2,8}$/.test(m);
+    const hasThreeDigits = /\d{3,8}$/.test(m);
+    if (!hasSep && !hasThreeDigits) return m;
     rawTokens.push(m.trim());
     return ' ';
   });
 
-  // 6. Extract camera-style prefixed IDs without extension (e.g., IMG_4821, _MG_0123, DSC09122, DSCF4410, R5A_1102)
-  cleaned = cleaned.replace(/\b([A-Za-z_]{1,8}[_-]?\d{3,6})\b/g, (m) => {
-    // Skip obvious non-photo tokens like "px100" or year "2026"
-    if (/^(?:19|20)\d{2}$/.test(m)) return m;
-    rawTokens.push(m.trim());
-    return ' ';
-  });
-
-  // 7. Extract standalone 3–6 digit photo numbers (e.g., "4821", "0912") — skip years 2020-2035 unless padded
-  cleaned.replace(/\b(\d{3,6})\b/g, (m) => {
-    const num = parseInt(m, 10);
-    if (m.length === 4 && num >= 2020 && num <= 2035) {
-      return m; // likely a year in chat text
+  // 7. Extract standalone 3–8 digit photo numbers (e.g. "4821", "0912", "2024", "0812", "1010123")
+  cleaned.replace(/\b(\d{3,8})\b/g, (m) => {
+    // Skip obvious currency / pure 8-digit YYYYMMDD date standalone like 20261225
+    if (m.length === 8 && /^(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])$/.test(m)) {
+      return m;
     }
     rawTokens.push(m.trim());
     return ' ';
   });
 
-  // 8. Deduplicate preserving original order (case-insensitive)
-  const seen = new Set<string>();
+  // 8. Deduplicate intelligently: treat "IMG_4821.JPG" and "IMG_4821" as the SAME target
+  //    while keeping the more specific form (with extension/prefix) first.
+  const seenKey = new Set<string>();
   const tokens: string[] = [];
   let duplicatesRemoved = 0;
 
   for (const t of rawTokens) {
-    const norm = t.toLowerCase();
-    if (seen.has(norm)) {
+    const normBase = normalizeComparableBase(getBaseName(t));
+    if (!normBase) continue;
+    if (seenKey.has(normBase)) {
       duplicatesRemoved++;
     } else {
-      seen.add(norm);
+      seenKey.add(normBase);
       tokens.push(t);
     }
   }
@@ -161,6 +282,7 @@ interface IndexedFile {
   name: string;
   lowerName: string;
   baseName: string;
+  comparableBase: string;
   trailingDigits: string;
   trimmedDigits: string;
   extension: string;
@@ -170,11 +292,28 @@ interface IndexedFile {
   folderLabel: string;
 }
 
+const isHiddenOrSystemFile = (fileName: string): boolean => {
+  const lower = fileName.toLowerCase();
+  if (lower.startsWith('.') || lower.startsWith('._')) return true;
+  if (lower === 'thumbs.db' || lower === 'desktop.ini') return true;
+  return false;
+};
+
+const isEligibleExtension = (fileName: string, targetTypes: RawTargetTypes): boolean => {
+  const dot = fileName.lastIndexOf('.');
+  if (dot <= 0) return false;
+  const ext = fileName.slice(dot + 1).toLowerCase();
+  if (targetTypes === 'raw') return RAW_EXTENSIONS.includes(ext);
+  if (targetTypes === 'jpg') return JPG_EXTENSIONS.includes(ext);
+  return RAW_EXTENSIONS.includes(ext) || JPG_EXTENSIONS.includes(ext);
+};
+
 const buildIndexedFile = (file: File, relativePath: string): IndexedFile => {
   const lowerName = file.name.toLowerCase();
   const ext = (lowerName.split('.').pop() || '').toLowerCase();
   const baseName = getBaseName(lowerName);
-  const trailingDigits = extractTrailingDigits(baseName);
+  const comparableBase = normalizeComparableBase(baseName);
+  const trailingDigits = extractTrailingDigits(comparableBase);
   const parts = relativePath.split('/').filter(Boolean);
   const folderLabel = parts.length > 1 ? parts[parts.length - 2] : '';
 
@@ -183,6 +322,7 @@ const buildIndexedFile = (file: File, relativePath: string): IndexedFile => {
     name: file.name,
     lowerName,
     baseName,
+    comparableBase,
     trailingDigits,
     trimmedDigits: trailingDigits ? stripLeadingZeros(trailingDigits) : '',
     extension: ext,
@@ -194,7 +334,7 @@ const buildIndexedFile = (file: File, relativePath: string): IndexedFile => {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// CHROME / EDGE: File System Access API (recursive up to 5 subfolder levels)
+// CHROME / EDGE: File System Access API (recursive up to 10 subfolder levels)
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const scanFolderChrome = async (
@@ -219,18 +359,39 @@ export const scanFolderChrome = async (
   });
 
   const indexed: IndexedFile[] = [];
-  const maxDepth = options?.maxDepth ?? 5;
+  const skippedDeepFolders: string[] = [];
+  let unreadableFileCount = 0;
+  let totalSeenFiles = 0;
+  const maxDepth = options?.maxDepth ?? 10;
 
   async function indexDir(handle: FileSystemDirectoryHandle, prefix: string, depth: number) {
-    for await (const [, entry] of (handle as any).entries()) {
-      if (entry.kind === 'file') {
-        const f: File = await entry.getFile();
-        const rel = prefix ? `${prefix}/${f.name}` : f.name;
-        indexed.push(buildIndexedFile(f, rel));
-      } else if (entry.kind === 'directory' && depth < maxDepth) {
-        const nextPrefix = prefix ? `${prefix}/${entry.name}` : entry.name;
-        await indexDir(entry, nextPrefix, depth + 1);
+    try {
+      for await (const [, entry] of (handle as any).entries()) {
+        if (entry.kind === 'file') {
+          if (isHiddenOrSystemFile(entry.name)) continue;
+          totalSeenFiles++;
+          // Filter extension BEFORE calling getFile() to stay fast & skip locked videos/catalogs
+          if (!isEligibleExtension(entry.name, targetTypes)) continue;
+          try {
+            const f: File = await entry.getFile();
+            const rel = prefix ? `${prefix}/${f.name}` : f.name;
+            indexed.push(buildIndexedFile(f, rel));
+          } catch {
+            unreadableFileCount++;
+          }
+        } else if (entry.kind === 'directory') {
+          const dirLower = String(entry.name || '').toLowerCase();
+          if (dirLower.startsWith('.') || SYSTEM_IGNORED_DIRS.has(dirLower)) continue;
+          const nextPrefix = prefix ? `${prefix}/${entry.name}` : entry.name;
+          if (depth < maxDepth) {
+            await indexDir(entry, nextPrefix, depth + 1);
+          } else {
+            skippedDeepFolders.push(nextPrefix);
+          }
+        }
       }
+    } catch {
+      unreadableFileCount++;
     }
   }
 
@@ -240,11 +401,18 @@ export const scanFolderChrome = async (
     current: 0,
     total: selectedTokens.length,
     currentFileName: '',
-    statusText: `Ditemukan ${indexed.length} file. Mencocokkan ${selectedTokens.length} target...`,
+    statusText: `Ditemukan ${totalSeenFiles} file (${indexed.length} sesuai format). Mencocokkan ${selectedTokens.length} target...`,
     phase: 'scan',
   });
 
-  return matchFilesFromIndex(indexed, selectedTokens, targetTypes, onProgress, options?.allowNumberSuffixMatch ?? false);
+  return matchFilesFromIndex(
+    indexed,
+    selectedTokens,
+    targetTypes,
+    onProgress,
+    options?.allowNumberSuffixMatch ?? false,
+    { totalScannedOverride: totalSeenFiles, skippedDeepFolders, unreadableFileCount },
+  );
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -262,10 +430,20 @@ export const matchLocalFilesFromList = (
   targetTypes: RawTargetTypes,
   options?: { allowNumberSuffixMatch?: boolean },
 ): SafariMatchingResult => {
-  const indexed: IndexedFile[] = Array.from(fileList).map((f) => {
+  const allFiles = Array.from(fileList);
+  const indexed: IndexedFile[] = [];
+  let totalSeenFiles = 0;
+
+  for (const f of allFiles) {
+    if (isHiddenOrSystemFile(f.name)) continue;
     const rel = (f as any).webkitRelativePath || f.name;
-    return buildIndexedFile(f, rel);
-  });
+    if (rel.split('/').some((seg: string) => seg.startsWith('.') || SYSTEM_IGNORED_DIRS.has(seg.toLowerCase()))) {
+      continue;
+    }
+    totalSeenFiles++;
+    if (!isEligibleExtension(f.name, targetTypes)) continue;
+    indexed.push(buildIndexedFile(f, rel));
+  }
 
   const result = matchFilesFromIndex(
     indexed,
@@ -273,6 +451,7 @@ export const matchLocalFilesFromList = (
     targetTypes,
     undefined,
     options?.allowNumberSuffixMatch ?? false,
+    { totalScannedOverride: totalSeenFiles },
   );
 
   return {
@@ -283,7 +462,7 @@ export const matchLocalFilesFromList = (
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// SHARED CORE MATCHER (exact base match + optional smart numeric suffix match)
+// SHARED CORE MATCHER (exact base match + camera prefix canonical + smart digits)
 // ─────────────────────────────────────────────────────────────────────────────
 
 function matchFilesFromIndex(
@@ -292,6 +471,7 @@ function matchFilesFromIndex(
   targetTypes: RawTargetTypes,
   onProgress?: (p: CopyProgress) => void,
   allowNumberSuffixMatch = false,
+  meta?: { totalScannedOverride?: number; skippedDeepFolders?: string[]; unreadableFileCount?: number },
 ): ScanResult {
   // Filter eligible files once up front for speed on 5,000+ file folders
   const eligible = indexed.filter((item) => {
@@ -300,30 +480,32 @@ function matchFilesFromIndex(
     return item.isRaw || item.isJpg;
   });
 
-  // Build fast lookup maps (baseName -> IndexedFile[], trailingDigits -> IndexedFile[])
+  // Build fast lookup maps (baseName -> IndexedFile[], comparableBase -> IndexedFile[], digits -> IndexedFile[])
   const byBase = new Map<string, IndexedFile[]>();
+  const byComparable = new Map<string, IndexedFile[]>();
   const byExactDigits = new Map<string, IndexedFile[]>();
   const byTrimmedDigits = new Map<string, IndexedFile[]>();
 
-  for (const item of eligible) {
-    const arr = byBase.get(item.baseName);
+  const pushMap = (map: Map<string, IndexedFile[]>, key: string, item: IndexedFile) => {
+    if (!key) return;
+    const arr = map.get(key);
     if (arr) arr.push(item);
-    else byBase.set(item.baseName, [item]);
+    else map.set(key, [item]);
+  };
 
+  for (const item of eligible) {
+    pushMap(byBase, item.baseName, item);
+    pushMap(byComparable, item.comparableBase, item);
     if (item.trailingDigits) {
-      const dArr = byExactDigits.get(item.trailingDigits);
-      if (dArr) dArr.push(item);
-      else byExactDigits.set(item.trailingDigits, [item]);
-
-      const tArr = byTrimmedDigits.get(item.trimmedDigits);
-      if (tArr) tArr.push(item);
-      else byTrimmedDigits.set(item.trimmedDigits, [item]);
+      pushMap(byExactDigits, item.trailingDigits, item);
+      pushMap(byTrimmedDigits, item.trimmedDigits, item);
     }
   }
 
   const matched: MatchedFile[] = [];
   const missing: string[] = [];
   const duplicateWarnings: string[] = [];
+  const sameFileMergedTokens: Array<{ token: string; matchedFile: string }> = [];
   const addedPaths = new Set<string>();
   let totalBytes = 0;
 
@@ -336,17 +518,29 @@ function matchFilesFromIndex(
     const base = getBaseName(token);
     let hits: IndexedFile[] = byBase.get(base) || [];
 
-    // Fallback: smart number suffix match (e.g. "4821" matches "IMG_4821.CR3" or "DSC04821.ARW")
-    if (hits.length === 0 && allowNumberSuffixMatch && /^\d{3,6}$/.test(base)) {
-      hits = byExactDigits.get(base) || [];
-      if (hits.length === 0) {
-        const trimmed = stripLeadingZeros(base);
-        hits = byTrimmedDigits.get(trimmed) || [];
+    // Step 2: Normalized base + camera prefix equivalents (_MG_ <-> IMG_, DSC_ <-> DSC0, strip "(1)"/"-edit")
+    if (hits.length === 0) {
+      const variants = canonicalizeCameraPrefix(base);
+      for (const v of variants) {
+        const found = byComparable.get(v) || byBase.get(v);
+        if (found && found.length > 0) {
+          hits = found;
+          break;
+        }
       }
-      if (hits.length === 0) {
-        // Check suffix of trailing digits (e.g., "4821" matching "1004821" if length >= 4)
-        if (base.length >= 4) {
-          hits = eligible.filter((item) => item.trailingDigits.endsWith(base));
+    }
+
+    // Step 3: Smart trailing digits match (works BOTH for pure digits "4821" AND prefixed tokens "Wedding_4821" / "IMG_001")
+    if (hits.length === 0 && allowNumberSuffixMatch) {
+      const digits = extractTrailingDigits(base);
+      if (digits.length >= 3) {
+        hits = byExactDigits.get(digits) || [];
+        if (hits.length === 0) {
+          const trimmed = stripLeadingZeros(digits);
+          hits = byTrimmedDigits.get(trimmed) || [];
+        }
+        if (hits.length === 0 && digits.length >= 4) {
+          hits = eligible.filter((item) => item.trailingDigits.endsWith(digits));
         }
       }
     }
@@ -364,6 +558,7 @@ function matchFilesFromIndex(
       );
     }
 
+    let addedForThisToken = 0;
     for (const h of hits) {
       if (addedPaths.has(h.relativePath)) continue;
       addedPaths.add(h.relativePath);
@@ -378,6 +573,12 @@ function matchFilesFromIndex(
         matchedByToken: token,
       });
       totalBytes += h.file.size;
+      addedForThisToken++;
+    }
+
+    // Track if a token resolved to a file already matched by an earlier token (explains 25 tokens -> 23 unique files)
+    if (addedForThisToken === 0 && hits.length > 0) {
+      sameFileMergedTokens.push({ token, matchedFile: hits[0].name });
     }
 
     onProgress?.({
@@ -393,19 +594,25 @@ function matchFilesFromIndex(
     matched,
     missing,
     duplicateWarnings,
-    totalScannedFiles: indexed.length,
+    sameFileMergedTokens,
+    skippedDeepFolders: meta?.skippedDeepFolders || [],
+    unreadableFileCount: meta?.unreadableFileCount || 0,
+    totalScannedFiles: meta?.totalScannedOverride ?? indexed.length,
     totalBytes,
   };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// STREAMING COPY DIRECTLY TO FOLDER (Chrome / Edge — Anti-OOM for 60-500+ RAWs!)
-// Uses file.stream().pipeTo(writable) so RAM stays flat even for 10+ GB batches.
+// STREAMING COPY DIRECTLY TO FOLDER (Chrome / Edge — Anti-OOM + Post-Copy Size Check)
+// Uses file.stream().pipeTo(writable) so RAM stays flat even for 10+ GB batches,
+// and verifies written file size matches source.size for every file.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface DirectCopyResult {
   destFolderName: string;
   copiedCount: number;
+  verifiedCount: number;
+  unverifiedFiles: string[];
   errors: string[];
 }
 
@@ -457,7 +664,9 @@ export const copyMatchedToFolderStream = async (
   const usedRaw = new Set<string>();
   const usedJpg = new Set<string>();
   const errors: string[] = [];
+  const unverifiedFiles: string[] = [];
   let copiedCount = 0;
+  let verifiedCount = 0;
 
   for (let i = 0; i < matched.length; i++) {
     const item = matched[i];
@@ -465,10 +674,11 @@ export const copyMatchedToFolderStream = async (
       current: i + 1,
       total: matched.length,
       currentFileName: item.name,
-      statusText: `Menyalin ${i + 1}/${matched.length}: ${item.name}`,
+      statusText: `Menyalin & cek ukuran ${i + 1}/${matched.length}: ${item.name}`,
       phase: 'copy',
     });
 
+    let writable: any = null;
     try {
       const targetDir = options?.splitByFormat
         ? item.isRaw
@@ -479,7 +689,7 @@ export const copyMatchedToFolderStream = async (
       const outName = buildSafeTargetFileName(item, usedSet);
 
       const newHandle = await targetDir.getFileHandle(outName, { create: true });
-      const writable = await newHandle.createWritable();
+      writable = await newHandle.createWritable();
 
       if (typeof item.file.stream === 'function') {
         await item.file.stream().pipeTo(writable);
@@ -487,8 +697,20 @@ export const copyMatchedToFolderStream = async (
         await writable.write(await item.file.arrayBuffer());
         await writable.close();
       }
+      writable = null;
+
+      // Post-copy integrity check: verify destination file size matches source.size
+      const writtenFile: File = await newHandle.getFile();
+      if (writtenFile.size === item.size) {
+        verifiedCount++;
+      } else {
+        unverifiedFiles.push(`${outName} (asli ${item.size} B vs hasil ${writtenFile.size} B)`);
+      }
       copiedCount++;
     } catch (err: any) {
+      if (writable && typeof writable.abort === 'function') {
+        await writable.abort().catch(() => {});
+      }
       errors.push(`Gagal menyalin ${item.relativePath}: ${err?.message || err}`);
     }
   }
@@ -497,11 +719,14 @@ export const copyMatchedToFolderStream = async (
     current: matched.length,
     total: matched.length,
     currentFileName: destFolderName,
-    statusText: `Selesai! ${copiedCount} file disalin ke folder ${destFolderName}.`,
+    statusText:
+      errors.length === 0 && unverifiedFiles.length === 0
+        ? `Selesai! ${copiedCount} file disalin & terverifikasi utuh ke ${destFolderName}.`
+        : `Selesai dengan catatan: ${copiedCount}/${matched.length} disalin (${errors.length} gagal, ${unverifiedFiles.length} ukuran beda).`,
     phase: 'done',
   });
 
-  return { destFolderName, copiedCount, errors };
+  return { destFolderName, copiedCount, verifiedCount, unverifiedFiles, errors };
 };
 
 // ─────────────────────────────────────────────────────────────────────────────

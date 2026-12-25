@@ -109,7 +109,7 @@ export const ClientLightbox: React.FC<ClientLightboxProps> = ({
   }, [currentIndex, photos.length, currentPhoto.name, isSelected, selectedFileNames.length, quota]);
 
   const handleDownloadPhoto = async () => {
-    if (!currentPhoto || isDownloading) return;
+    if (hasWatermark || !currentPhoto || isDownloading) return;
     setIsDownloading(true);
     try {
       await downloadPhotoHd(currentPhoto);
@@ -295,32 +295,34 @@ export const ClientLightbox: React.FC<ClientLightboxProps> = ({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          {/* Download Photo Button */}
-          <button
-            onClick={handleDownloadPhoto}
-            disabled={isDownloading}
-            style={{
-              height: '38px',
-              padding: '0 14px',
-              borderRadius: '9999px',
-              backgroundColor: 'rgba(255, 255, 255, 0.18)',
-              color: '#FFFFFF',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              fontSize: '13px',
-              fontWeight: 600,
-              backdropFilter: 'blur(10px)',
-              border: '1px solid rgba(255, 255, 255, 0.25)',
-              cursor: isDownloading ? 'wait' : 'pointer',
-              transition: 'all 0.2s ease',
-            }}
-            title="Unduh foto resolusi HD asli (Google Drive)"
-            aria-label="Unduh foto resolusi HD asli"
-          >
-            {isDownloading ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
-            <span className="lightbox-dl-text">{isDownloading ? 'Mengunduh...' : 'Unduh HD'}</span>
-          </button>
+          {/* Download Photo Button — disembunyikan saat Watermark aktif */}
+          {!hasWatermark && (
+            <button
+              onClick={handleDownloadPhoto}
+              disabled={isDownloading}
+              style={{
+                height: '38px',
+                padding: '0 14px',
+                borderRadius: '9999px',
+                backgroundColor: 'rgba(255, 255, 255, 0.18)',
+                color: '#FFFFFF',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                fontSize: '13px',
+                fontWeight: 600,
+                backdropFilter: 'blur(10px)',
+                border: '1px solid rgba(255, 255, 255, 0.25)',
+                cursor: isDownloading ? 'wait' : 'pointer',
+                transition: 'all 0.2s ease',
+              }}
+              title="Unduh foto resolusi HD asli (Google Drive)"
+              aria-label="Unduh foto resolusi HD asli"
+            >
+              {isDownloading ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
+              <span className="lightbox-dl-text">{isDownloading ? 'Mengunduh...' : 'Unduh HD'}</span>
+            </button>
+          )}
 
           {/* Glass Zoom Control Bar */}
           <div

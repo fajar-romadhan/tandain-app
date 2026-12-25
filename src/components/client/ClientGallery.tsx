@@ -16,6 +16,7 @@ import { ClientSwipeMode } from './ClientSwipeMode';
 import { ClientReviewModal } from './ClientReviewModal';
 import { StatusBadge } from '../StatusBadge';
 import type { Project, StudioProfile, Photo } from '../../types';
+import type { CloudWriteResult } from '../../services/supabase';
 import { getDeviceId } from '../../services/storage';
 import { downloadPhotoHd } from '../../services/photoDownload';
 import { PhotoWatermark } from '../common/PhotoWatermark';
@@ -24,7 +25,7 @@ interface ClientGalleryProps {
   project: Project;
   studio: StudioProfile;
   onUpdateSelections: (fileNames: string[]) => void;
-  onSubmitFinal: () => void;
+  onSubmitFinal: () => Promise<CloudWriteResult>;
   onTakeover?: () => void;
   onBackToDashboard?: () => void;
 }
@@ -60,6 +61,7 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
   const studioAccent = project.accentColor || studio.accentColor || '#1D1D1F';
 
   const handleDownloadPhoto = async (photo: Photo) => {
+    if (project.hasWatermark) return;
     if (!photo || downloadingId) return;
     setDownloadingId(photo.id);
     setDownloadToast(`Mengunduh ${photo.name} HD...`);
@@ -515,43 +517,45 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
                         {photo.name}
                       </div>
 
-                      {/* Download HD Button Bottom-Left */}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDownloadPhoto(photo);
-                        }}
-                        disabled={downloadingId === photo.id}
-                        style={{
-                          position: 'absolute',
-                          bottom: '10px',
-                          left: '10px',
-                          width: '44px',
-                          height: '44px',
-                          borderRadius: '50%',
-                          backgroundColor: 'rgba(0, 0, 0, 0.52)',
-                          border: '1px solid rgba(255, 255, 255, 0.35)',
-                          color: '#FFFFFF',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          boxShadow: '0 4px 14px rgba(0, 0, 0, 0.3)',
-                          backdropFilter: 'blur(10px)',
-                          WebkitBackdropFilter: 'blur(10px)',
-                          cursor: downloadingId === photo.id ? 'wait' : 'pointer',
-                          zIndex: 4,
-                          transition: 'all 0.18s ease',
-                        }}
-                        aria-label={`Unduh ${photo.name} resolusi HD`}
-                        title="Unduh foto resolusi HD asli (Google Drive)"
-                      >
-                        {downloadingId === photo.id ? (
-                          <Loader2 size={18} className="animate-spin" />
-                        ) : (
-                          <Download size={18} />
-                        )}
-                      </button>
+                      {/* Download HD Button Bottom-Left — disembunyikan saat Watermark aktif agar foto bersih tidak bocor */}
+                      {!project.hasWatermark && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDownloadPhoto(photo);
+                          }}
+                          disabled={downloadingId === photo.id}
+                          style={{
+                            position: 'absolute',
+                            bottom: '10px',
+                            left: '10px',
+                            width: '44px',
+                            height: '44px',
+                            borderRadius: '50%',
+                            backgroundColor: 'rgba(0, 0, 0, 0.52)',
+                            border: '1px solid rgba(255, 255, 255, 0.35)',
+                            color: '#FFFFFF',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            boxShadow: '0 4px 14px rgba(0, 0, 0, 0.3)',
+                            backdropFilter: 'blur(10px)',
+                            WebkitBackdropFilter: 'blur(10px)',
+                            cursor: downloadingId === photo.id ? 'wait' : 'pointer',
+                            zIndex: 4,
+                            transition: 'all 0.18s ease',
+                          }}
+                          aria-label={`Unduh ${photo.name} resolusi HD`}
+                          title="Unduh foto resolusi HD asli (Google Drive)"
+                        >
+                          {downloadingId === photo.id ? (
+                            <Loader2 size={18} className="animate-spin" />
+                          ) : (
+                            <Download size={18} />
+                          )}
+                        </button>
+                      )}
 
                       {/* Corner Heart Button (Touch target 44x44px for instant like without opening swipe) */}
                       <button

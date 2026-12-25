@@ -164,6 +164,12 @@ export const FgEditProjectModal: React.FC<FgEditProjectModalProps> = ({
     const folderId = extractDriveFolderId(driveUrl) || project.driveFolderId;
     const nextLocked = status === 'udah_kirim' || status === 'selesai' ? true : false;
 
+    const nextPhotos = resyncedPhotos ? resyncedPhotos : project.photos;
+    const validPhotoNames = new Set(nextPhotos.map((p) => p.name));
+    const prunedSelections = resyncedPhotos
+      ? project.selectedFileNames.filter((name) => validPhotoNames.has(name))
+      : project.selectedFileNames;
+
     const updated: Project = {
       ...project,
       clientName: clientName.trim(),
@@ -179,7 +185,8 @@ export const FgEditProjectModal: React.FC<FgEditProjectModalProps> = ({
       expiresAt: extendExpiry
         ? new Date(Date.now() + 86400000 * daysNum).toISOString()
         : project.expiresAt,
-      photos: resyncedPhotos ? resyncedPhotos : project.photos,
+      photos: nextPhotos,
+      selectedFileNames: prunedSelections,
       pin: pinPayload,
       hasPin: nextHasPin,
     };

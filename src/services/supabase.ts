@@ -231,7 +231,7 @@ export const saveProjectToCloud = async (
       drive_folder_url: project.driveFolderUrl,
       drive_folder_id: project.driveFolderId,
       quota: project.quota,
-      pin: project.pin && project.pin.trim() ? project.pin.trim() : null,
+      pin: project.pin === '' ? '' : project.pin && project.pin.trim() ? project.pin.trim() : null,
       has_watermark: project.hasWatermark,
       status: project.status,
       locked: project.locked,
@@ -796,7 +796,14 @@ export const subscribeAuthChanges = (callback: (user: AuthUser | null) => void):
       callback(u);
     } else {
       const currentLocal = getLocalWebUser();
-      callback(currentLocal);
+      // Hanya izinkan sesi lokal tanpa token Supabase untuk akun demo bawaan.
+      // Untuk akun nyata (UUID) yang tokennya kedaluwarsa/logout, bersihkan agar tidak jadi zombie session.
+      if (currentLocal && currentLocal.id === DEMO_TESTING_ACCOUNT.id) {
+        callback(currentLocal);
+      } else {
+        setLocalWebUser(null);
+        callback(null);
+      }
     }
   });
 

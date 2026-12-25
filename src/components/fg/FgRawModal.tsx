@@ -9,8 +9,12 @@ import {
   FileArchive,
   HardDrive,
   Info,
+  Copy,
+  Check,
+  ShieldCheck,
 } from 'lucide-react';
 import { Modal } from '../Modal';
+import { formatAsLightroomFilter } from '../../services/exportList';
 import {
   isFileSystemAccessSupported,
   scanFolderChrome,
@@ -40,7 +44,15 @@ export const FgRawModal: React.FC<FgRawModalProps> = ({
   const [progress, setProgress] = useState<CopyProgress | null>(null);
   const [matched, setMatched] = useState<MatchedFile[]>([]);
   const [missing, setMissing] = useState<string[]>([]);
+  const [duplicateWarnings, setDuplicateWarnings] = useState<string[]>([]);
   const [totalBytes, setTotalBytes] = useState(0);
+  const [transferMode, setTransferMode] = useState<'direct' | 'zip'>('direct');
+  const [destFolderName, setDestFolderName] = useState('');
+  const [copiedCount, setCopiedCount] = useState(0);
+  const [verifiedCount, setVerifiedCount] = useState(0);
+  const [copyErrors, setCopyErrors] = useState<string[]>([]);
+  const [unverifiedFiles, setUnverifiedFiles] = useState<string[]>([]);
+  const [copiedLrFilter, setCopiedLrFilter] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const safariInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -51,7 +63,13 @@ export const FgRawModal: React.FC<FgRawModalProps> = ({
     setProgress(null);
     setMatched([]);
     setMissing([]);
+    setDuplicateWarnings([]);
     setTotalBytes(0);
+    setDestFolderName('');
+    setCopiedCount(0);
+    setVerifiedCount(0);
+    setCopyErrors([]);
+    setUnverifiedFiles([]);
     setErrorMsg(null);
   };
 
@@ -60,9 +78,13 @@ export const FgRawModal: React.FC<FgRawModalProps> = ({
     setStep('scanning');
     setErrorMsg(null);
     try {
-      const res = await scanFolderChrome(selectedFileNames, 'raw', setProgress, { maxDepth: 5 });
+      const res = await scanFolderChrome(selectedFileNames, 'raw', setProgress, {
+        allowNumberSuffixMatch: true,
+        maxDepth: 10,
+      });
       setMatched(res.matched);
       setMissing(res.missing);
+      setDuplicateWarnings(res.duplicateWarnings);
       setTotalBytes(res.totalBytes);
       setStep('scanned');
     } catch (err: any) {
@@ -83,20 +105,26 @@ export const FgRawModal: React.FC<FgRawModalProps> = ({
     setErrorMsg(null);
     try {
       // Only match RAW files (ignore JPG even if uploaded together)
-      const res = matchLocalFilesFromList(files, selectedFileNames, 'raw');
+      const res = matchLocalFilesFromList(files, selectedFileNames, 'raw', {
+        allowNumberSuffixMatch: true,
+      });
       setMatched(res.matched);
       setMissing(res.missing);
+      setDuplicateWarnings(res.duplicateWarnings);
       setTotalBytes(res.totalBytes);
       setStep('scanned');
     } catch (err: any) {
       setErrorMsg(err?.message || 'Gagal membaca folder.');
       setStep('error');
+    } finally {
+      e.target.value = '';
     }
   };
 
   // ─── DIRECT STREAM COPY (Chrome/Edge — anti-OOM for 60-500+ RAWs) ──────────
   const handleDirectCopyToFolder = async () => {
     if (matched.length === 0) return;
+    setTransferMode('direct');
     setStep('zipping');
     try {
       const res = await copyMatchedToFolderStream(matched, clientName, undefined, setProgress);
@@ -105,6 +133,11 @@ export const FgRawModal: React.FC<FgRawModalProps> = ({
         setStep('error');
         return;
       }
+      setDestFolderName(res.destFolderName);
+      setCopiedCount(res.copiedCount);
+      setVerifiedCount(res.verifiedCount);
+      setCopyErrors(res.errors);
+      setUnverifiedFiles(res.unverifiedFiles);
       setStep('done');
     } catch (err: any) {
       if (err?.name === 'AbortError') {
@@ -119,14 +152,26 @@ export const FgRawModal: React.FC<FgRawModalProps> = ({
   // ─── DOWNLOAD ZIP ──────────────────────────────────────────────────────────
   const handleDownloadZip = async () => {
     if (matched.length === 0) return;
+    setTransferMode('zip');
     setStep('zipping');
     try {
       await downloadMatchedAsZip(matched, clientName, setProgress);
+      setCopiedCount(matched.length);
+      setVerifiedCount(0);
+      setCopyErrors([]);
+      setUnverifiedFiles([]);
       setStep('done');
     } catch (err: any) {
       setErrorMsg(err?.message || 'Gagal membuat file ZIP.');
       setStep('error');
     }
+  };
+
+  const handleCopyLightroomFilter = () => {
+    const names = matched.length > 0 ? matched.map((m) => m.name) : selectedFileNames;
+    navigator.clipboard.writeText(formatAsLightroomFilter(names));
+    setCopiedLrFilter(true);
+    setTimeout(() => setCopiedLrFilter(false), 2400);
   };
 
   const formatBytes = (b: number) => {
@@ -383,7 +428,7 @@ export const FgRawModal: React.FC<FgRawModalProps> = ({
                     overflowY: 'auto',
                   }}>
                     {matched.slice(0, 8).map((m) => (
-                      <p key={m.name} style={{ fontSize: '12px', color: '#374151', lineHeight: 1.7 }}>
+                      <p key={m.relativePath} style={{ fontSize: '12px', color: '#374151', lineHeight: 1.7 }}>
                         📷 {m.name} <span style={{ color: '#6B7280' }}>({(m.size / 1024 / 1024).toFixed(1)} MB)</span>
                       </p>
                     ))}
@@ -411,6 +456,20 @@ export const FgRawModal: React.FC<FgRawModalProps> = ({
                       <p style={{ fontSize: '11px', color: '#B45309', marginTop: '4px' }}>
                         Kemungkinan ada di subfolder lain. Coba pilih folder induk yang lebih luas.
                       </p>
+                    </div>
+                  )}
+                  {duplicateWarnings.length > 0 && (
+                    <div style={{
+                      backgroundColor: '#EFF6FF',
+                      border: '1px solid #BFDBFE',
+                      borderRadius: '10px',
+                      padding: '10px 12px',
+                      marginTop: '10px',
+                      fontSize: '11.5px',
+                      color: '#1E40AF',
+                      lineHeight: 1.5,
+                    }}>
+                      ⚠️ {duplicateWarnings.length} nomor cocok dengan file bernama sama di subfolder berbeda — semuanya tetap disalin dengan prefix nama folder agar tidak saling menimpa.
                     </div>
                   )}
                 </>
@@ -479,6 +538,30 @@ export const FgRawModal: React.FC<FgRawModalProps> = ({
                   <FileArchive size={20} /> Unduh sebagai .ZIP ({formatBytes(totalBytes)})
                 </button>
               )}
+              {matched.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleCopyLightroomFilter}
+                  style={{
+                    width: '100%',
+                    height: '44px',
+                    borderRadius: '12px',
+                    backgroundColor: 'var(--surface)',
+                    color: 'var(--text)',
+                    fontSize: '13.5px',
+                    fontWeight: 700,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '8px',
+                    border: '1.5px solid var(--border)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {copiedLrFilter ? <Check size={16} color="#16A34A" /> : <Copy size={16} />}
+                  {copiedLrFilter ? 'Filter Lightroom Tersalin!' : 'Salin Filter Lightroom (1 Baris)'}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={resetState}
@@ -515,7 +598,7 @@ export const FgRawModal: React.FC<FgRawModalProps> = ({
               <Loader2 size={36} color="#16A34A" className="animate-spin" />
             </div>
             <p style={{ fontSize: '16px', fontWeight: 800, color: 'var(--text)', marginBottom: '6px' }}>
-              Membuat file ZIP...
+              {transferMode === 'direct' ? 'Menyalin file RAW ke folder baru...' : 'Membuat file ZIP...'}
             </p>
             <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '20px' }}>
               {progress?.statusText || 'Jangan tutup jendela ini ya!'}
@@ -537,7 +620,7 @@ export const FgRawModal: React.FC<FgRawModalProps> = ({
                   }} />
                 </div>
                 <p style={{ fontSize: '12px', color: 'var(--text-tertiary)', marginTop: '8px' }}>
-                  {progress.current} / {progress.total} file dikemas
+                  {progress.current} / {progress.total} {transferMode === 'direct' ? 'file disalin' : 'file dikemas'}
                 </p>
               </>
             )}
@@ -546,26 +629,116 @@ export const FgRawModal: React.FC<FgRawModalProps> = ({
 
         {/* ─── STEP: DONE ────────────────────────────────────────────────────── */}
         {step === 'done' && (
-          <div style={{ textAlign: 'center', padding: '28px 20px' }}>
-            <div style={{
-              width: '80px', height: '80px', borderRadius: '50%',
-              background: 'linear-gradient(135deg, #DCFCE7, #BBF7D0)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              margin: '0 auto 18px',
-              boxShadow: '0 8px 24px rgba(22, 163, 74, 0.25)',
-            }}>
-              <Download size={40} color="#16A34A" />
-            </div>
-            <p style={{ fontSize: '20px', fontWeight: 900, color: '#15803D', marginBottom: '8px' }}>
-              ZIP berhasil didownload! 🎉
-            </p>
-            <p style={{ fontSize: '13.5px', color: 'var(--text-secondary)', marginBottom: '8px', lineHeight: 1.6 }}>
-              File <b>RAW_Pilihan_{(clientName || 'Klien').replace(/[^a-zA-Z0-9_-]/g, '_')}</b> sudah tersimpan di folder <b>Downloads</b> kamu.
-            </p>
-            <p style={{ fontSize: '12px', color: 'var(--text-tertiary)', marginBottom: '24px' }}>
-              Kamu bisa langsung buka dan edit di folder master laptopmu ✨
-            </p>
+          <div style={{ textAlign: 'center', padding: '24px 16px' }}>
+            {(() => {
+              const hasPartialIssue = copyErrors.length > 0 || unverifiedFiles.length > 0;
+              return (
+                <>
+                  <div style={{
+                    width: '76px', height: '76px', borderRadius: '50%',
+                    background: hasPartialIssue
+                      ? 'linear-gradient(135deg, #FEF3C7, #FDE68A)'
+                      : 'linear-gradient(135deg, #DCFCE7, #BBF7D0)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    margin: '0 auto 16px',
+                    boxShadow: hasPartialIssue
+                      ? '0 8px 24px rgba(217, 119, 6, 0.2)'
+                      : '0 8px 24px rgba(22, 163, 74, 0.25)',
+                  }}>
+                    {hasPartialIssue ? (
+                      <AlertCircle size={38} color="#B45309" />
+                    ) : transferMode === 'direct' ? (
+                      <CheckCircle2 size={38} color="#16A34A" />
+                    ) : (
+                      <Download size={38} color="#16A34A" />
+                    )}
+                  </div>
+                  <p style={{ fontSize: '19px', fontWeight: 900, color: hasPartialIssue ? '#92400E' : '#15803D', marginBottom: '8px' }}>
+                    {hasPartialIssue
+                      ? 'Salin Selesai dengan Peringatan'
+                      : transferMode === 'direct'
+                        ? 'Semua File RAW Tersalin!'
+                        : 'ZIP berhasil didownload!'}
+                  </p>
+                  <p style={{ fontSize: '13.5px', color: 'var(--text-secondary)', marginBottom: '10px', lineHeight: 1.6 }}>
+                    {transferMode === 'direct' ? (
+                      <>
+                        <b>{copiedCount} dari {matched.length} file RAW</b> disalin ke folder baru <b>{destFolderName}</b>. File asli Anda tetap utuh.
+                      </>
+                    ) : (
+                      <>
+                        File <b>RAW_Pilihan_{(clientName || 'Klien').replace(/[^a-zA-Z0-9_-]/g, '_')}</b> sudah tersimpan di folder <b>Downloads</b> kamu.
+                      </>
+                    )}
+                  </p>
+                  {transferMode === 'direct' && verifiedCount > 0 && !hasPartialIssue && (
+                    <div
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '6px 12px',
+                        borderRadius: '999px',
+                        backgroundColor: '#DCFCE7',
+                        color: '#166534',
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        marginBottom: '16px',
+                      }}
+                    >
+                      <ShieldCheck size={14} /> {verifiedCount}/{matched.length} file terverifikasi utuh (ukuran cocok)
+                    </div>
+                  )}
+                  {hasPartialIssue && (
+                    <div
+                      style={{
+                        textAlign: 'left',
+                        padding: '12px 14px',
+                        borderRadius: '12px',
+                        backgroundColor: '#FFFBEB',
+                        border: '1px solid #FDE68A',
+                        marginBottom: '16px',
+                        fontSize: '12px',
+                        color: '#92400E',
+                        lineHeight: 1.5,
+                      }}
+                    >
+                      <p style={{ fontWeight: 700, margin: '0 0 6px' }}>File yang gagal / perlu dicek ulang:</p>
+                      <ul style={{ margin: 0, paddingLeft: '18px' }}>
+                        {[...copyErrors, ...unverifiedFiles].slice(0, 10).map((err, i) => (
+                          <li key={i}>{err}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {matched.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleCopyLightroomFilter}
+                  style={{
+                    width: '100%',
+                    height: '44px',
+                    borderRadius: '12px',
+                    backgroundColor: 'var(--surface)',
+                    color: 'var(--text)',
+                    fontSize: '13.5px',
+                    fontWeight: 700,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '8px',
+                    border: '1.5px solid var(--border)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {copiedLrFilter ? <Check size={16} color="#16A34A" /> : <Copy size={16} />}
+                  {copiedLrFilter ? 'Filter Lightroom Tersalin!' : 'Salin Filter Lightroom (1 Baris)'}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={resetState}

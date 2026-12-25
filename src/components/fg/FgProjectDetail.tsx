@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   ArrowLeft,
   Copy,
@@ -22,7 +22,7 @@ import { StatusBadge } from '../StatusBadge';
 import { FgRawModal } from './FgRawModal';
 import { FgGuideModal } from './FgGuideModal';
 import { FgEditProjectModal } from './FgEditProjectModal';
-import { formatAsTxtList, downloadBlobFile } from '../../services/exportList';
+import { formatAsTxtList, formatAsLightroomFilter, downloadBlobFile } from '../../services/exportList';
 import { downloadPhotoHd } from '../../services/photoDownload';
 import { fetchOwnerProjectById, type CloudWriteResult } from '../../services/supabase';
 import type { Project, StudioProfile } from '../../types';
@@ -53,9 +53,14 @@ export const FgProjectDetail: React.FC<FgProjectDetailProps> = ({
   const [isGuideOpen, setIsGuideOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedNames, setCopiedNames] = useState(false);
+  const [copiedLrFilter, setCopiedLrFilter] = useState(false);
   const [copiedWaText, setCopiedWaText] = useState(false);
   const [watermarkAnimating, setWatermarkAnimating] = useState(false);
   const [actionToast, setActionToast] = useState<string | null>(null);
+  const projectRef = useRef(project);
+  const onSyncRef = useRef(onSyncProjectFromServer);
+  projectRef.current = project;
+  onSyncRef.current = onSyncProjectFromServer;
 
   const showActionToast = (msg: string) => {
     setActionToast(msg);
@@ -64,35 +69,36 @@ export const FgProjectDetail: React.FC<FgProjectDetailProps> = ({
     }, 2800);
   };
 
-  // Cross-device active polling heartbeat (real-time detection when client submits from smartphone)
+  // Fallback polling ringan (18 detik) melengkapi Supabase Realtime tanpa restart tiap render
   useEffect(() => {
     let isCancelled = false;
     const checkLiveUpdates = async () => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-      if (!project.ownerId) return;
+      const curr = projectRef.current;
+      if (!curr.ownerId) return;
       try {
-        const remote = await fetchOwnerProjectById(project.id, project.ownerId);
+        const remote = await fetchOwnerProjectById(curr.id, curr.ownerId);
         if (isCancelled || !remote) return;
-        const statusChanged = remote.status !== project.status;
-        const lockChanged = remote.locked !== project.locked;
-        const watermarkChanged = remote.hasWatermark !== project.hasWatermark;
+        const latest = projectRef.current;
+        const statusChanged = remote.status !== latest.status;
+        const lockChanged = remote.locked !== latest.locked;
+        const watermarkChanged = remote.hasWatermark !== latest.hasWatermark;
         const selectionChanged =
-          remote.selectedFileNames.length !== project.selectedFileNames.length ||
-          remote.selectedFileNames.some((name, idx) => name !== project.selectedFileNames[idx]);
+          remote.selectedFileNames.length !== latest.selectedFileNames.length ||
+          remote.selectedFileNames.some((name, idx) => name !== latest.selectedFileNames[idx]);
 
         if (statusChanged || lockChanged || watermarkChanged || selectionChanged) {
           const synced: Project = {
-            ...project,
+            ...latest,
             status: remote.status,
             locked: remote.locked,
             hasWatermark: remote.hasWatermark,
             selectedFileNames: remote.selectedFileNames,
-            submissionHistory: remote.submissionHistory || project.submissionHistory,
-            revisionRound: remote.revisionRound || project.revisionRound,
+            submissionHistory: remote.submissionHistory || latest.submissionHistory,
+            revisionRound: remote.revisionRound || latest.revisionRound,
           };
-          // Sinkronkan state lokal saja tanpa memicu write-loop kembali ke Supabase
-          if (onSyncProjectFromServer) {
-            onSyncProjectFromServer(synced);
+          if (onSyncRef.current) {
+            onSyncRef.current(synced);
           }
 
           if (statusChanged && remote.status === 'udah_kirim') {
@@ -104,12 +110,12 @@ export const FgProjectDetail: React.FC<FgProjectDetailProps> = ({
       }
     };
 
-    const interval = setInterval(checkLiveUpdates, 3200);
+    const interval = setInterval(checkLiveUpdates, 18000);
     return () => {
       isCancelled = true;
       clearInterval(interval);
     };
-  }, [project, onSyncProjectFromServer]);
+  }, [project.id, project.ownerId]);
 
   const selectedPhotos = project.photos.filter((p) => project.selectedFileNames.includes(p.name));
 
@@ -136,6 +142,12 @@ export const FgProjectDetail: React.FC<FgProjectDetailProps> = ({
     navigator.clipboard.writeText(project.selectedFileNames.join('\n'));
     setCopiedNames(true);
     setTimeout(() => setCopiedNames(false), 2500);
+  };
+
+  const handleCopyLightroomFilter = () => {
+    navigator.clipboard.writeText(formatAsLightroomFilter(project.selectedFileNames));
+    setCopiedLrFilter(true);
+    setTimeout(() => setCopiedLrFilter(false), 2500);
   };
 
   const handleExportTxt = () => {
@@ -378,6 +390,17 @@ export const FgProjectDetail: React.FC<FgProjectDetailProps> = ({
           >
             {copiedNames ? <Check size={15} /> : <Copy size={15} />}
             {copiedNames ? 'Nama File Tersalin!' : 'Salin Nama File'}
+          </button>
+
+          {/* Salin Filter Lightroom 1 Baris */}
+          <button
+            onClick={handleCopyLightroomFilter}
+            className={`pill-btn ${copiedLrFilter ? 'pill-btn-heart' : 'pill-btn-secondary'}`}
+            style={{ height: '40px', fontSize: '13px' }}
+            title="Tempel langsung ke Lightroom Classic → Library Filter → Text → Filename → Contains"
+          >
+            {copiedLrFilter ? <Check size={15} /> : <Copy size={15} />}
+            {copiedLrFilter ? 'Filter Lightroom Tersalin!' : 'Filter Lightroom (1 Baris)'}
           </button>
 
           {/* Export TXT (Export CSV removed per user request) */}

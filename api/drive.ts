@@ -1,3 +1,14 @@
+const decodeHtmlEntities = (input: string): string => {
+  return input
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&#x27;/gi, "'")
+    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(parseInt(code, 10)))
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+};
+
 export interface DriveScrapeResult {
   folderTitle: string;
   activeFolder: string;
@@ -41,7 +52,7 @@ async function scrapeEmbeddedView(folderId: string): Promise<{
     const html = await res.text();
 
     const titleMatch = html.match(/<title>(.*?)<\/title>/);
-    const folderTitle = titleMatch ? titleMatch[1].replace(' - Google Drive', '').trim() : '';
+    const folderTitle = titleMatch ? decodeHtmlEntities(titleMatch[1]).replace(' - Google Drive', '').trim() : '';
 
     const entryRegex = /id="entry-([a-zA-Z0-9_-]+)"([\s\S]*?)<div class="flip-entry-title">([^<]+)<\/div>/g;
     const subfolders: Array<{ id: string; name: string }> = [];
@@ -57,7 +68,7 @@ async function scrapeEmbeddedView(folderId: string): Promise<{
     while ((match = entryRegex.exec(html)) !== null) {
       const id = match[1];
       const block = match[2];
-      const name = match[3].trim();
+      const name = decodeHtmlEntities(match[3]).trim();
 
       const isFolder =
         block.includes('drive/folders/') ||

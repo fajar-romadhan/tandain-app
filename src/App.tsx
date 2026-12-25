@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Mail } from 'lucide-react';
 import { LandingPage } from './components/LandingPage';
 import { FgDashboard } from './components/fg/FgDashboard';
@@ -295,15 +295,20 @@ export function App() {
   }, [clientSlug]);
 
   // 6. Active polling for client gallery via secured RPC client_get_project
+  // Interval 20 detik (hemat kuota HP & CPU bcrypt Postgres) + jangan timpa pilihan saat autosave in-flight
+  const clientSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clientSaveSeqRef = useRef(0);
+  const clientInFlightRef = useRef(false);
   const clientProjectSlug = clientProject?.slug;
   useEffect(() => {
     if (!clientProjectSlug || clientAccessState !== 'ready') return;
     let isCancelled = false;
     const poll = async () => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      if (clientInFlightRef.current || clientSaveTimerRef.current) return;
       try {
         const res = await clientFetchProjectFromCloud(clientProjectSlug, clientPin || undefined, getDeviceId());
-        if (isCancelled) return;
+        if (isCancelled || clientInFlightRef.current || clientSaveTimerRef.current) return;
         if (res.status === 'expired') {
           setClientProject(null);
           setClientLoadError(res.error || 'Masa aktif galeri ini sudah berakhir.');
@@ -334,12 +339,18 @@ export function App() {
       }
     };
 
-    const interval = setInterval(poll, 3200);
+    const interval = setInterval(poll, 20000);
     return () => {
       isCancelled = true;
       clearInterval(interval);
     };
   }, [clientProjectSlug, clientAccessState, clientPin]);
+
+  useEffect(() => {
+    return () => {
+      if (clientSaveTimerRef.current) clearTimeout(clientSaveTimerRef.current);
+    };
+  }, []);
 
   const handleVerifyClientPin = async (pinInput: string) => {
     if (!clientSlug) return { ok: false, error: 'Link galeri tidak valid.' };
@@ -574,16 +585,22 @@ export function App() {
   // Client handlers (go through the restricted RPC — server enforces PIN & quota)
   // ---------------------------------------------------------------------------
 
-  const applyClientUpdate = (updated: Project) => {
-    const previous = clientProject;
-    setClientProject(updated);
-    broadcastEvent({ type: 'PROJECT_UPDATED', project: updated });
-    if (ownerId && updated.ownerId === ownerId) commitProjects(upsertInList(projects, updated));
-    clientUpdateProjectInCloud(updated, clientPin || undefined, getDeviceId()).then((res) => {
+  const flushClientUpdateNow = async (
+    updated: Project,
+    previous: Project | null,
+    seq: number,
+  ): Promise<CloudWriteResult> => {
+    clientInFlightRef.current = true;
+    try {
+      const res = await clientUpdateProjectInCloud(updated, clientPin || undefined, getDeviceId());
+      // Abaikan respons basi jika sudah ada perubahan lebih baru dari user
+      if (seq !== clientSaveSeqRef.current) {
+        return { ok: true };
+      }
       if (!res.ok) {
         if (previous) setClientProject(previous);
         reportSyncResult(res, 'menyimpan pilihan');
-        return;
+        return { ok: false, code: res.code, error: res.error };
       }
       setClientProject((curr) =>
         curr
@@ -596,6 +613,37 @@ export function App() {
             }
           : curr
       );
+      return { ok: true };
+    } finally {
+      if (seq === clientSaveSeqRef.current) {
+        clientInFlightRef.current = false;
+      }
+    }
+  };
+
+  const applyClientUpdate = (updated: Project, options?: { immediate?: boolean }): Promise<CloudWriteResult> => {
+    const previous = clientProject;
+    const seq = ++clientSaveSeqRef.current;
+
+    if (clientSaveTimerRef.current) {
+      clearTimeout(clientSaveTimerRef.current);
+      clientSaveTimerRef.current = null;
+    }
+
+    setClientProject(updated);
+    broadcastEvent({ type: 'PROJECT_UPDATED', project: updated });
+    if (ownerId && updated.ownerId === ownerId) commitProjects(upsertInList(projects, updated));
+
+    if (options?.immediate) {
+      return flushClientUpdateNow(updated, previous, seq);
+    }
+
+    // Debounce 450ms saat klien tap cepat di HP agar tidak bentrok race-condition & hemat bcrypt
+    return new Promise((resolve) => {
+      clientSaveTimerRef.current = setTimeout(() => {
+        clientSaveTimerRef.current = null;
+        flushClientUpdateNow(updated, previous, seq).then(resolve);
+      }, 450);
     });
   };
 
@@ -610,24 +658,29 @@ export function App() {
     });
   };
 
-  const handleClientSubmitFinal = () => {
-    if (!clientProject) return;
+  const handleClientSubmitFinal = async (): Promise<CloudWriteResult> => {
+    if (!clientProject) {
+      return { ok: false, error: 'Galeri tidak aktif.' };
+    }
     const now = new Date().toISOString();
-    applyClientUpdate({
-      ...clientProject,
-      locked: true,
-      status: 'udah_kirim',
-      submittedAt: now,
-      submissionHistory: [
-        ...clientProject.submissionHistory,
-        { round: clientProject.revisionRound, fileNames: clientProject.selectedFileNames, submittedAt: now },
-      ],
-    });
+    return applyClientUpdate(
+      {
+        ...clientProject,
+        locked: true,
+        status: 'udah_kirim',
+        submittedAt: now,
+        submissionHistory: [
+          ...clientProject.submissionHistory,
+          { round: clientProject.revisionRound, fileNames: clientProject.selectedFileNames, submittedAt: now },
+        ],
+      },
+      { immediate: true },
+    );
   };
 
   const handleClientTakeover = () => {
     if (!clientProject) return;
-    applyClientUpdate({ ...clientProject, activeSelectorDeviceId: getDeviceId() });
+    applyClientUpdate({ ...clientProject, activeSelectorDeviceId: getDeviceId() }, { immediate: true });
   };
 
   const isOwnerPreview = !!(clientProject && ownerId && clientProject.ownerId === ownerId);
