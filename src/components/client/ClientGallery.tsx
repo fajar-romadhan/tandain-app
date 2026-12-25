@@ -14,6 +14,7 @@ import {
   Columns2,
   X,
   Eye,
+  MessageCircle,
 } from 'lucide-react';
 import { ClientLightbox } from './ClientLightbox';
 import { ClientSwipeMode } from './ClientSwipeMode';
@@ -25,6 +26,7 @@ import type { CloudWriteResult } from '../../services/supabase';
 import { getDeviceId } from '../../services/storage';
 import { downloadPhotoHd } from '../../services/photoDownload';
 import { PhotoWatermark } from '../common/PhotoWatermark';
+import { normalizeWhatsappNumber } from '../../utils/waTemplate';
 
 interface ClientGalleryProps {
   project: Project;
@@ -74,6 +76,7 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
   const isCurrentDeviceSelector = !project.activeSelectorDeviceId || project.activeSelectorDeviceId === deviceId;
   const activeStudioName = project.studioName || studio.studioName || 'Studio Fotografi';
   const studioAccent = project.accentColor || studio.accentColor || '#1D1D1F';
+  const photographerWa = normalizeWhatsappNumber(project.studioWhatsapp || studio.whatsapp || '');
 
   const handleDownloadPhoto = async (photo: Photo) => {
     if (project.hasWatermark) return;
@@ -386,6 +389,27 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
 
           {/* Quick Actions (Authentic Client View — Back bar is dedicated at top for Preview) */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            {!isOwnerPreview && photographerWa && (
+              <a
+                href={`https://wa.me/${photographerWa}?text=${encodeURIComponent(`Halo ${activeStudioName}, saya ${project.clientName} mau tanya soal galeri foto di Tandain ya kak 🙏`)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="pill-btn"
+                style={{
+                  height: '40px',
+                  fontSize: '13px',
+                  padding: '0 13px',
+                  gap: '6px',
+                  backgroundColor: 'rgba(37, 211, 102, 0.12)',
+                  color: '#15803D',
+                  border: '1px solid rgba(37, 211, 102, 0.35)',
+                  fontWeight: 700,
+                }}
+                title={`Chat langsung ke WhatsApp ${activeStudioName}`}
+              >
+                <MessageCircle size={15} /> Chat Fotografer
+              </a>
+            )}
             {project.photos.length >= 2 && (
               <button
                 type="button"

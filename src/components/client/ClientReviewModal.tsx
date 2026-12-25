@@ -3,6 +3,7 @@ import { CheckCircle2, MessageCircle, Trash2, ArrowLeft, Loader2, AlertCircle, L
 import confetti from 'canvas-confetti';
 import { Modal } from '../Modal';
 import { PhotoWatermark } from '../common/PhotoWatermark';
+import { normalizeWhatsappNumber } from '../../utils/waTemplate';
 import type { Photo, Project, StudioProfile } from '../../types';
 import type { CloudWriteResult } from '../../services/supabase';
 
@@ -62,8 +63,7 @@ export const ClientReviewModal: React.FC<ClientReviewModalProps> = ({
     }
   };
 
-  const rawWhatsapp = (project.studioWhatsapp || studio.whatsapp || '').replace(/[^0-9]/g, '');
-  const targetWhatsapp = rawWhatsapp.startsWith('0') ? '62' + rawWhatsapp.slice(1) : rawWhatsapp;
+  const targetWhatsapp = normalizeWhatsappNumber(project.studioWhatsapp || studio.whatsapp || '');
   const targetStudioName = project.studioName || studio.studioName || 'Fotografer';
   const studioAccent = project.accentColor || studio.accentColor || '#1D1D1F';
 
@@ -290,7 +290,7 @@ Mohon segera diproses ya kak. Terima kasih! ✨`;
                   className="pill-btn pill-btn-whatsapp"
                   style={{ width: '100%', height: '48px', fontSize: '15px', fontWeight: 700 }}
                 >
-                  <MessageCircle size={18} /> Konfirmasi Ulang ke WA Fotografer
+                  <MessageCircle size={18} /> Konfirmasi Ulang ke WA {targetStudioName}
                 </a>
               )}
               <button
@@ -383,7 +383,7 @@ Mohon segera diproses ya kak. Terima kasih! ✨`;
               marginBottom: '16px',
             }}
           >
-            <MessageCircle size={20} /> Konfirmasi ke WhatsApp Fotografer
+            <MessageCircle size={20} /> Konfirmasi ke WA {targetStudioName}
           </a>
 
           <button

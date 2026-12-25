@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   ArrowRight,
@@ -264,7 +265,7 @@ export const FgOnboardingTour: React.FC<FgOnboardingTourProps> = ({
     ? 'tour-popover-card-center'
     : 'tour-popover-card';
 
-  return (
+  const tourContent = (
     <div
       role="dialog"
       aria-modal="true"
@@ -515,4 +516,6 @@ export const FgOnboardingTour: React.FC<FgOnboardingTourProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(tourContent, document.body) : tourContent;
 };

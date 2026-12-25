@@ -22,12 +22,13 @@ import {
   ArrowRight,
   Square,
   Play,
-  HelpCircle,
+  Compass,
   ChevronDown,
   ChevronUp,
   RotateCcw,
 } from 'lucide-react';
 import { copyTextSafely } from '../../utils/clipboard';
+import { FgOnboardingTour, type TourStep } from '../fg/FgOnboardingTour';
 import {
   canInstallPwa,
   isPwaOfflineReady,
@@ -46,6 +47,7 @@ import {
   buildAutoSubfolderName,
   copyMatchedToHandleStream,
   downloadMatchedAsZip,
+  CAMERA_EXT_BRAND_LABELS,
   type CopyFileEvent,
   type CopyProgress,
   type DestinationFolderChoice,
@@ -86,6 +88,74 @@ const SAMPLE_WA_TEXT = `[14.20, 25/12/2026] Kak Rina: Kak ini pilihan foto buat 
 3. IMG_4821.JPG
 4. 4830-4834 (candid)`;
 
+const RAW_TOOL_TOUR_DESKTOP: TourStep[] = [
+  {
+    id: 'raw-source',
+    targetSelector: '[data-tour="raw-source"]',
+    badge: 'LANGKAH 1/4 · AUTO-DETEKSI KAMERA',
+    title: 'Pilih Folder Asal (SD Card / SSD)',
+    description:
+      'Cukup klik kartu ini lalu pilih folder foto di laptopmu. Tandain otomatis mendeteksi semua merek & format kamera sekaligus (Canon CR3/CR2, Sony ARW, Nikon NEF, Fuji RAF, Lumix RW2, OM/Olympus ORF, Leica/DNG, dll.) tanpa perlu pilih merek manual.',
+    proTip:
+      'Boleh pilih folder induk yang punya banyak subfolder (mis. Cam A Sony + Cam B Canon) — semua otomatis terpindai sampai 10 tingkat subfolder.',
+  },
+  {
+    id: 'raw-dest',
+    targetSelector: '[data-tour="raw-dest"]',
+    badge: 'LANGKAH 2/4 · TEMPAT SIMPAN AMAN',
+    title: 'Pilih Folder Tujuan (Opsional)',
+    description:
+      'Tentukan folder tujuan hasil salinan di sini (atau lewati saja, nanti diminta otomatis saat klik Mulai Salin). Default-nya Tandain membuatkan subfolder baru biar file lama nggak kecampur.',
+    proTip:
+      'File asli di SD Card/SSD tidak pernah dihapus atau dipindah — 100% salin aman dan tetap jalan meski Wi-Fi mati (mode offline).',
+  },
+  {
+    id: 'raw-input',
+    targetSelector: '[data-tour="raw-input"]',
+    badge: 'LANGKAH 3/4 · 1 KOTAK PINTAR',
+    title: 'Tempel Chat WA Klien Apa Adanya',
+    description:
+      'Tempel langsung chat WA klien — mau 4 digit akhir (6387), nama lengkap (IMG_4821.JPG), prefix kamera (5D4_4821), atau rentang (4830-4835), semuanya langsung kebaca di 1 kotak ini.',
+    proTip:
+      'Begitu Folder Asal dipilih, nomor yang ketemu langsung menyala hijau (✓) dan yang belum ketemu menyala kuning (?) lengkap dengan tombol Tanya Klien di WA.',
+  },
+  {
+    id: 'raw-start',
+    targetSelector: '[data-tour="raw-start"]',
+    badge: 'LANGKAH 4/4 · SALIN & VERIFIKASI UTUH',
+    title: 'Klik Mulai Salin — Live Log & Filter Lightroom',
+    description:
+      'Saat berjalan, setiap file disalin hemat RAM dan langsung dicek ukurannya satu per satu agar dijamin utuh. Tersedia tombol Stop darurat, Salin Log, dan 1-klik Filter Lightroom.',
+    proTip:
+      'Kalau browser Chrome/Edge menanyakan izin "Lihat / Edit file" saat memilih folder, klik Izinkan — semua proses berjalan lokal di laptopmu.',
+  },
+];
+
+const RAW_TOOL_TOUR_MOBILE: TourStep[] = [
+  {
+    id: 'raw-input-mobile',
+    targetSelector: '[data-tour="raw-input"]',
+    badge: 'LANGKAH 1/2 · MODE HP',
+    title: 'Tempel Chat WA Klien di Sini',
+    description:
+      'Tempel daftar nomor foto berantakan dari WA klien. Tanggal, jam, dan tulisan obrolan otomatis dibersihkan jadi daftar nomor foto rapi.',
+    proTip:
+      'Bisa dipakai offline di HP untuk merapikan daftar lalu langsung salin ke Filter Lightroom atau kirim ke laptop.',
+  },
+  {
+    id: 'raw-start-mobile',
+    targetSelector: '[data-tour="raw-start"]',
+    badge: 'LANGKAH 2/2 · FILTER LIGHTROOM / .TXT',
+    title: 'Salin Filter Lightroom atau Unduh .TXT',
+    description:
+      'Langsung salin format 1 baris untuk ditempel di Lightroom Classic, atau kirim link alat ini ke Chrome laptop untuk menyalin file RAW langsung ke folder.',
+    proTip:
+      'Klik tombol "Salin Link untuk Laptop" di atas kalau ingin menyalin file RAW langsung dari harddisk.',
+  },
+];
+
+const RAW_TOUR_STORAGE_KEY = 'tandain_raw_tool_tour_seen_v1';
+
 export const SmartRawUtility: React.FC<SmartRawUtilityProps> = ({
   mode,
   presetFileNames = [],
@@ -100,7 +170,7 @@ export const SmartRawUtility: React.FC<SmartRawUtilityProps> = ({
   const [allowSuffixMatch, setAllowSuffixMatch] = useState(true);
   const [splitByFormat, setSplitByFormat] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
-  const [showQuickGuide, setShowQuickGuide] = useState(false);
+  const [isRawTourOpen, setIsRawTourOpen] = useState(false);
   const [isTextFocused, setIsTextFocused] = useState(false);
 
   // Source & destination folder state (kept live in 1 workspace!)
@@ -187,6 +257,27 @@ export const SmartRawUtility: React.FC<SmartRawUtilityProps> = ({
   const supported = isFileSystemAccessSupported();
   const isMobileDevice =
     typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+
+  // Auto-start 1-time contextual spotlight tour when user opens the RAW tool for the first time
+  useEffect(() => {
+    try {
+      if (!localStorage.getItem(RAW_TOUR_STORAGE_KEY)) {
+        const timer = setTimeout(() => setIsRawTourOpen(true), 420);
+        return () => clearTimeout(timer);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const markRawTourSeen = () => {
+    setIsRawTourOpen(false);
+    try {
+      localStorage.setItem(RAW_TOUR_STORAGE_KEY, '1');
+    } catch {
+      // ignore
+    }
+  };
 
   // Active list of target photo tokens
   const parsed = useMemo(() => {
@@ -657,54 +748,27 @@ export const SmartRawUtility: React.FC<SmartRawUtilityProps> = ({
           )}
           <button
             type="button"
-            onClick={() => setShowQuickGuide((v) => !v)}
+            onClick={() => setIsRawTourOpen(true)}
             style={{
               height: '30px',
               padding: '0 10px',
               borderRadius: '999px',
-              backgroundColor: showQuickGuide ? '#1D1D1F' : '#F2F2F7',
-              color: showQuickGuide ? '#FFFFFF' : '#4B5563',
+              backgroundColor: '#EFF6FF',
+              border: '1px solid #BFDBFE',
+              color: '#0071E3',
               fontSize: '11.5px',
               fontWeight: 700,
               display: 'inline-flex',
               alignItems: 'center',
               gap: '4px',
             }}
+            title="Jalankan tur interaktif cara pakai alat sortir RAW"
           >
-            <HelpCircle size={12.5} />
-            {showQuickGuide ? 'Tutup Info' : 'Cara Pakai'}
+            <Compass size={12.5} />
+            Tur Singkat
           </button>
         </div>
       </div>
-
-      {/* Collapsible 10-Second Ultra-Short Guide */}
-      {showQuickGuide && (
-        <div
-          className="raw-util-reveal"
-          style={{
-            padding: '11px 13px',
-            borderRadius: '14px',
-            backgroundColor: '#F5F7FA',
-            border: '1px solid #E2E8F0',
-            fontSize: '12px',
-            color: '#334155',
-            lineHeight: 1.55,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '4px',
-          }}
-        >
-          <div>
-            <b>1. Pilih Folder Asal</b> (SD Card / SSD) — Tandain otomatis mendeteksi semua merek kamera (ARW, CR3, NEF, RAF, DNG, JPG) tanpa perlu pilih merek manual.
-          </div>
-          <div>
-            <b>2. {mode === 'wa' ? 'Tempel Chat WA Klien' : 'Cek Daftar Pilihan Klien'}</b> — nomor yang cocok langsung menyala <b style={{ color: '#15803D' }}>hijau</b> sebelum Anda klik salin.
-          </div>
-          <div>
-            <b>3. Klik Mulai Salin</b> — file disalin ke subfolder baru &amp; dicek ukurannya satu per satu agar utuh. Jika browser meminta izin folder, klik <b>Izinkan</b>.
-          </div>
-        </div>
-      )}
 
       {/* ─── MOBILE HELPER BANNER (ONLY ON PHONE) ──────────────────────────── */}
       {isMobileDevice && (
@@ -755,6 +819,7 @@ export const SmartRawUtility: React.FC<SmartRawUtilityProps> = ({
         <div className="raw-util-folder-grid">
           {/* SLOT 1: FOLDER ASAL */}
           <button
+            data-tour="raw-source"
             type="button"
             disabled={isBusy}
             onClick={handlePickSourceFolder}
@@ -817,21 +882,24 @@ export const SmartRawUtility: React.FC<SmartRawUtilityProps> = ({
                   📁 {sourceIndex.folderName}
                 </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
-                  {sourceIndex.extensionCounts.slice(0, 4).map((ext) => (
-                    <span
-                      key={ext.ext}
-                      style={{
-                        fontSize: '10.5px',
-                        fontWeight: 700,
-                        padding: '2px 6px',
-                        borderRadius: '6px',
-                        backgroundColor: ext.isRaw ? '#DBEAFE' : '#F1F5F9',
-                        color: ext.isRaw ? '#1E40AF' : '#475569',
-                      }}
-                    >
-                      {ext.count} {ext.ext}
-                    </span>
-                  ))}
+                  {sourceIndex.extensionCounts.slice(0, 4).map((ext) => {
+                    const brand = CAMERA_EXT_BRAND_LABELS[ext.ext];
+                    return (
+                      <span
+                        key={ext.ext}
+                        style={{
+                          fontSize: '10.5px',
+                          fontWeight: 700,
+                          padding: '2px 6px',
+                          borderRadius: '6px',
+                          backgroundColor: ext.isRaw ? '#DBEAFE' : '#F1F5F9',
+                          color: ext.isRaw ? '#1E40AF' : '#475569',
+                        }}
+                      >
+                        {ext.count} {brand && brand !== ext.ext ? `${brand} ` : ''}{ext.ext}
+                      </span>
+                    );
+                  })}
                   {sourceIndex.extensionCounts.length === 0 && (
                     <span style={{ fontSize: '11px', color: '#B45309', fontWeight: 600 }}>
                       Tidak ada file RAW/JPG terdeteksi
@@ -845,7 +913,7 @@ export const SmartRawUtility: React.FC<SmartRawUtilityProps> = ({
                   Pilih Folder Kamera / SSD
                 </div>
                 <div style={{ fontSize: '11.5px', color: '#6E6E73', lineHeight: 1.4 }}>
-                  Auto-deteksi ARW, CR3, NEF, RAF, DNG &amp; JPG
+                  Otomatis paham semua kamera (Canon, Sony, Nikon, Fuji, Lumix, OM, Leica, DNG)
                 </div>
               </>
             )}
@@ -863,6 +931,7 @@ export const SmartRawUtility: React.FC<SmartRawUtilityProps> = ({
           {/* SLOT 2: FOLDER TUJUAN */}
           {supported ? (
             <button
+              data-tour="raw-dest"
               type="button"
               disabled={isBusy}
               onClick={handlePickDestFolder}
@@ -1147,6 +1216,7 @@ export const SmartRawUtility: React.FC<SmartRawUtilityProps> = ({
 
       {/* ─── SMART INPUT / PRESET LIST CARD (1 BOX FOR EVERYTHING) ─────────── */}
       <div
+        data-tour="raw-input"
         style={{
           borderRadius: '15px',
           backgroundColor: '#FFFFFF',
@@ -1432,7 +1502,7 @@ export const SmartRawUtility: React.FC<SmartRawUtilityProps> = ({
       {/* ─── PRIMARY ACTION BAR ────────────────────────────────────────────── */}
       {isMobileDevice ? (
         /* Mobile Thumb-Zone Controls */
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <div data-tour="raw-start" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <button
             type="button"
             disabled={parsed.tokens.length === 0}
@@ -1478,7 +1548,7 @@ export const SmartRawUtility: React.FC<SmartRawUtilityProps> = ({
         </div>
       ) : (
         /* Desktop Single-Row Tactical Action Bar */
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <div data-tour="raw-start" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             {runPhase === 'copying' ? (
               <button
@@ -1897,6 +1967,15 @@ export const SmartRawUtility: React.FC<SmartRawUtilityProps> = ({
           </button>
         </div>
       )}
+
+      {/* Contextual Spotlight Tour for Smart RAW Utility */}
+      <FgOnboardingTour
+        isOpen={isRawTourOpen}
+        onComplete={markRawTourSeen}
+        onSkip={markRawTourSeen}
+        steps={isMobileDevice ? RAW_TOOL_TOUR_MOBILE : RAW_TOOL_TOUR_DESKTOP}
+        ariaLabel="Tur Singkat Alat Sortir & Salin RAW Tandain"
+      />
     </div>
   );
 };

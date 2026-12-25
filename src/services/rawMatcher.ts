@@ -2,12 +2,48 @@ import JSZip from 'jszip';
 import type { MatchingResult } from '../types';
 
 export const RAW_EXTENSIONS = [
-  'cr2', 'cr3', 'crw', 'nef', 'nrw', 'arw', 'srf', 'sr2', 'raf', 'orf',
-  'rw2', 'pef', 'dng', 'srw', 'x3f', '3fr', 'fff', 'iiq', 'mos', 'rwl',
-  'erf', 'kdc', 'dcr', 'mrw', 'mef', 'gpr', 'bay', 'cap', 'eip',
+  // Canon, Nikon, Sony, Fujifilm, Olympus/OM System, Panasonic/Lumix, Pentax, Leica
+  'cr2', 'cr3', 'crw',
+  'nef', 'nrw',
+  'arw', 'srf', 'sr2',
+  'raf',
+  'orf', 'ori',
+  'rw2', 'raw',
+  'pef', 'dng',
+  'rwl',
+  // Medium format, Sigma, Samsung, GoPro, Apple ProRAW/DJI (.dng), legacy cinema/pro
+  '3fr', 'fff', 'iiq', 'x3f', 'srw', 'gpr', 'ari',
+  'mos', 'erf', 'kdc', 'dcr', 'mrw', 'mef', 'bay', 'cap', 'eip', 'mdc', 'mfw', 'rwz',
 ];
 
-export const JPG_EXTENSIONS = ['jpg', 'jpeg', 'heic', 'png', 'tif', 'tiff', 'webp'];
+export const JPG_EXTENSIONS = ['jpg', 'jpeg', 'jpe', 'jfif', 'heic', 'heif', 'hif', 'png', 'tif', 'tiff', 'webp'];
+
+export const CAMERA_EXT_BRAND_LABELS: Record<string, string> = {
+  CR3: 'Canon',
+  CR2: 'Canon',
+  CRW: 'Canon',
+  ARW: 'Sony',
+  SRF: 'Sony',
+  SR2: 'Sony',
+  NEF: 'Nikon',
+  NRW: 'Nikon',
+  RAF: 'Fuji',
+  RW2: 'Lumix',
+  ORF: 'OM/Oly',
+  ORI: 'OM/Oly',
+  RWL: 'Leica',
+  PEF: 'Pentax',
+  DNG: 'DNG',
+  '3FR': 'Hasselblad',
+  FFF: 'Hasselblad',
+  IIQ: 'PhaseOne',
+  X3F: 'Sigma',
+  SRW: 'Samsung',
+  GPR: 'GoPro',
+  HIF: 'HEIF',
+  HEIC: 'HEIC',
+  HEIF: 'HEIF',
+};
 
 export type RawTargetTypes = 'raw' | 'jpg' | 'both';
 
@@ -43,27 +79,78 @@ export const getBaseName = (filename: string): string => {
   return trimmed.toLowerCase();
 };
 
-// Normalize common copy/edit suffixes like "img_4821 (1)" or "img_4821-edit"
+// Normalize common copy/edit/export suffixes like "img_4821 (1)", "img_4821-edit",
+// "IMG_4821-Enhanced-NR", "IMG_4821_preview", "IMG_4821_web", "IMG_4821_wm", "DSC04821-2"
 const normalizeComparableBase = (base: string): string => {
   return base
     .toLowerCase()
     .replace(/\s*\(\d+\)\s*$/g, '')
-    .replace(/(?:[_-](?:edit|edited|final|fix|copy|enhanced-nr|enhanced|nr))+$/gi, '')
+    .replace(
+      /(?:[_-](?:edit|edited|final|fix|copy|enhanced-nr|enhanced|denoised|denoise|nr|hdr|pano|preview|web|wm|watermark|small|lowres|proof))+$/gi,
+      '',
+    )
+    // Lightroom/Capture One duplicate export suffix "-2" / "-3" after a 4+ digit photo number
+    .replace(/(\d{4,})-(?:[1-9])$/, '$1')
     .trim();
 };
 
-// Canonicalize camera prefix variants: Canon AdobeRGB "_MG_" <-> "IMG_", Sony "DSC_" <-> "DSC0"
+// Canonicalize camera prefix variants across ALL major brands (sRGB <-> AdobeRGB & separator differences):
+// - Canon: "_MG_" <-> "IMG_"
+// - Sony & Nikon: "_DSC" <-> "DSC_" <-> "DSC0"
+// - Fujifilm: "_DSF" <-> "DSCF" <-> "DSCF0"
+// - Panasonic/Olympus/Leica AdobeRGB: "_1010123" <-> "P1010123" / "L1010123"
 const canonicalizeCameraPrefix = (base: string): string[] => {
   const variants = new Set<string>([base]);
   const cleaned = normalizeComparableBase(base);
   variants.add(cleaned);
 
+  // Canon sRGB <-> AdobeRGB
   if (cleaned.startsWith('_mg_')) variants.add('img_' + cleaned.slice(4));
   if (cleaned.startsWith('img_')) variants.add('_mg_' + cleaned.slice(4));
-  if (/^dsc_\d+$/.test(cleaned)) variants.add('dsc0' + cleaned.slice(4));
-  if (/^dsc0\d+$/.test(cleaned)) variants.add('dsc_' + cleaned.slice(4));
-  if (/^dscf0\d+$/.test(cleaned)) variants.add('dscf' + cleaned.slice(5));
-  if (/^dscf\d+$/.test(cleaned)) variants.add('dscf0' + cleaned.slice(4));
+
+  // Sony & Nikon sRGB <-> AdobeRGB (DSC04821 <-> _DSC4821 <-> DSC_4821)
+  if (/^_dsc\d+$/.test(cleaned)) {
+    const num = cleaned.slice(4);
+    variants.add('dsc_' + num);
+    variants.add('dsc0' + num);
+    variants.add('dsc' + num);
+  }
+  if (/^dsc_\d+$/.test(cleaned)) {
+    const num = cleaned.slice(4);
+    variants.add('dsc0' + num);
+    variants.add('_dsc' + num);
+  }
+  if (/^dsc0\d+$/.test(cleaned)) {
+    const num = cleaned.slice(4);
+    variants.add('dsc_' + num);
+    variants.add('_dsc' + num);
+  }
+
+  // Fujifilm sRGB <-> AdobeRGB (DSCF4821 <-> _DSF4821)
+  if (/^_dsf\d+$/.test(cleaned)) {
+    const num = cleaned.slice(4);
+    variants.add('dscf' + num);
+    variants.add('dscf0' + num);
+  }
+  if (/^dscf0\d+$/.test(cleaned)) {
+    const num = cleaned.slice(5);
+    variants.add('dscf' + num);
+    variants.add('_dsf' + num);
+  }
+  if (/^dscf\d+$/.test(cleaned)) {
+    const num = cleaned.slice(4);
+    variants.add('dscf0' + num);
+    variants.add('_dsf' + num);
+  }
+
+  // Panasonic Lumix / Olympus / Leica AdobeRGB ("_1010123" <-> "p1010123" / "l1010123")
+  if (/^_[a-c0-9]\d{5,7}$/.test(cleaned)) {
+    variants.add('p' + cleaned.slice(1));
+    variants.add('l' + cleaned.slice(1));
+  }
+  if (/^[pl][a-c0-9]\d{5,7}$/.test(cleaned)) {
+    variants.add('_' + cleaned.slice(1));
+  }
 
   return Array.from(variants);
 };
@@ -173,11 +260,11 @@ export const parsePhotoListFromText = (rawText: string): ParsedPhotoList => {
   // 4. Expand numeric ranges:
   //    Supports:
   //    - "IMG_4821-IMG_4825", "IMG_4821.JPG - IMG_4825.JPG"
-  //    - "R5_001 - R5_005", "A7IV_0120-0125"
+  //    - "R5_001 - R5_005", "A7IV_0120-0125", "5D4_001 - 5D4_005", "1DX_100-105"
   //    - "IMG_4821-25" (shorthand end digits -> IMG_4821..IMG_4825)
   //    - "4821-4825", "4821-25", "0812 - 0815", "4821 s/d 4825"
   const rangeRegex = new RegExp(
-    `\\b((?:[A-Za-z_][A-Za-z0-9_\\-.]{0,30}?[_\\-.])|[A-Za-z_]{1,12})?(\\d{2,8})(?:\\.(?:${allExts}))?[ \\t]*(?:-|–|—|s\\/d|sd|sampai|to)[ \\t]*(?:(?:[A-Za-z_][A-Za-z0-9_\\-.]{0,30}?[_\\-.])|[A-Za-z_]{1,12})?(\\d{1,8})(?:\\.(?:${allExts}))?\\b`,
+    `\\b((?:[A-Za-z0-9_][A-Za-z0-9_\\-.]{0,30}?[_\\-.])|[A-Za-z_][A-Za-z0-9_]{0,11}?)?(\\d{2,8})(?:\\.(?:${allExts}))?[ \\t]*(?:-|–|—|s\\/d|sd|sampai|to)[ \\t]*(?:(?:[A-Za-z0-9_][A-Za-z0-9_\\-.]{0,30}?[_\\-.])|[A-Za-z_][A-Za-z0-9_]{0,11}?)?(\\d{1,8})(?:\\.(?:${allExts}))?\\b`,
     'gi',
   );
 
@@ -226,16 +313,20 @@ export const parsePhotoListFromText = (rawText: string): ParsedPhotoList => {
   });
 
   // 6. Extract camera/project-style prefixed IDs without extension:
-  //    Supports alphanumeric prefixes ("R5_0456", "R5A_1102", "A7IV_0123", "Z6_0789", "CAM1_0999"),
-  //    long prefixes ("PREWEDDING_0123", "WISUDA_RINA_045"), and 7-8 digit IDs ("P1010123", "IMG_20260410_0123")
-  cleaned = cleaned.replace(/\b([A-Za-z_][A-Za-z0-9_-]{0,36}?\d{2,8})\b/g, (m) => {
+  //    Supports:
+  //    - Letter prefixes ("R5_0456", "R5A_1102", "A7IV_0123", "Z6_0789", "CAM1_0999", "_DSC4821", "_DSF4821")
+  //    - Digit-leading camera model prefixes popular in Indonesia ("5D4_4821", "6D2_0123", "1DX_0045", "80D_1234", "0A2B4821")
+  //    - Long prefixes ("PREWEDDING_0123", "WISUDA_RINA_045") and 7-8 digit IDs ("P1010123", "PA150123", "IMG_20260410_0123")
+  cleaned = cleaned.replace(/\b([A-Za-z0-9_][A-Za-z0-9_-]{0,36}?\d{2,8})\b/g, (m) => {
+    // Must contain at least one letter or underscore so pure numbers fall through cleanly to step 7
+    if (!/[A-Za-z_]/.test(m)) return m;
     const lower = m.toLowerCase();
     // Skip common units / resolutions / camera settings / month+year like "1080p", "iso800", "f28", "50mm", "des2026"
     if (/^(?:\d+[pk]|iso\d+|f\d{1,2}|v\d{1,2}|mp\d+)$/i.test(lower)) return m;
     if (/^\d+(?:px|kb|mb|gb|tb|mm|cm|fps|hz|bit)$/i.test(lower)) return m;
     const prefixPart = lower.replace(/[_-]?\d+$/, '');
     if (NON_PHOTO_PREFIX_WORDS.has(prefixPart)) return m;
-    // Require at least 3 trailing digits OR a separator (_/-) before 2+ digits so words like "h1"/"a4" are skipped
+    // Require at least 3 trailing digits OR a separator (_/-) before 2+ digits so words like "h1"/"a4"/"2x" are skipped
     const hasSep = /[_-]\d{2,8}$/.test(m);
     const hasThreeDigits = /\d{3,8}$/.test(m);
     if (!hasSep && !hasThreeDigits) return m;

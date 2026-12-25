@@ -207,6 +207,47 @@ Foto pilihan tahun 2026 ini ya kak:
       assert.equal(scan.missing.length, 0);
     },
   },
+  {
+    name: '12. Multi-kamera penuh: Canon 5D4/1DX/CR3/CR2, Sony _DSC AdobeRGB, Nikon _DSC NEF, Fuji _DSF RAF, Lumix RW2/RAW, OM ORF/ORI, Leica RWL/DNG, Hasselblad 3FR, & suffix export Lightroom',
+    run: () => {
+      const wa = `1. 5D4_4821_preview.JPG
+2. 1DX_0045.JPG
+3. DSC04822-2.JPG
+4. DSC_4823-Enhanced-NR.JPG
+5. DSCF4824_web.JPG
+6. P1010123.JPG
+7. PA150124.JPG
+8. L1000125.JPG
+9. HBL_0999.JPG
+10. 0A2B4829.HIF`;
+      const parsed = parsePhotoListFromText(wa);
+      assert.equal(parsed.tokens.length, 10, `Expected 10 tokens, got ${parsed.tokens.length}: ${JSON.stringify(parsed.tokens)}`);
+
+      const folder = [
+        fakeFile('5D4_4821.CR2', 'CamA_Canon/5D4_4821.CR2'),
+        fakeFile('1DX_0045.CR3', 'CamA_Canon/1DX_0045.CR3'),
+        fakeFile('_DSC4822.ARW', 'CamB_Sony_AdobeRGB/_DSC4822.ARW'),
+        fakeFile('_DSC4823.NEF', 'CamC_Nikon_AdobeRGB/_DSC4823.NEF'),
+        fakeFile('_DSF4824.RAF', 'CamD_Fuji_AdobeRGB/_DSF4824.RAF'),
+        fakeFile('_1010123.RW2', 'CamE_Lumix/_1010123.RW2'),
+        fakeFile('PA150124.ORI', 'CamF_OMSystem/PA150124.ORI'),
+        fakeFile('_1000125.RWL', 'CamG_Leica/_1000125.RWL'),
+        fakeFile('HBL_0999.3FR', 'CamH_Hasselblad/HBL_0999.3FR'),
+        fakeFile('0A2B4829.CR3', 'CamA_Canon/0A2B4829.CR3'),
+      ];
+      const idx = indexSourceFilesFromList(folder);
+      assert.equal(idx.rawCount, 10);
+
+      // Even with suffix matching OFF, canonical prefix + export suffix normalization must match all 10!
+      const scanExact = matchFromSourceIndex(idx, parsed.tokens, 'raw', { allowNumberSuffixMatch: false });
+      assert.equal(
+        scanExact.matched.length,
+        10,
+        `Expected 10 matched across all camera brands, got ${scanExact.matched.length}, missing=${JSON.stringify(scanExact.missing)}`,
+      );
+      assert.equal(scanExact.missing.length, 0);
+    },
+  },
 ];
 
 let passed = 0;
