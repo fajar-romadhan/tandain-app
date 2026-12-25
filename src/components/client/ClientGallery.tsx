@@ -14,7 +14,6 @@ import {
 import { ClientLightbox } from './ClientLightbox';
 import { ClientSwipeMode } from './ClientSwipeMode';
 import { ClientReviewModal } from './ClientReviewModal';
-import { ClientPinModal } from './ClientPinModal';
 import { StatusBadge } from '../StatusBadge';
 import type { Project, StudioProfile, Photo } from '../../types';
 import { getDeviceId } from '../../services/storage';
@@ -38,8 +37,6 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
   onTakeover,
   onBackToDashboard,
 }) => {
-  // PIN lock state
-  const [isPinUnlocked, setIsPinUnlocked] = useState(!project.pin);
   // View states
   const [filterMode, setFilterMode] = useState<'all' | 'selected'>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -176,10 +173,6 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
     }
   };
 
-  if (!isPinUnlocked) {
-    return <ClientPinModal project={project} studio={studio} onSuccess={() => setIsPinUnlocked(true)} />;
-  }
-
   const progressPercent = Math.min(100, (project.selectedFileNames.length / project.quota) * 100);
 
   return (
@@ -246,21 +239,23 @@ export const ClientGallery: React.FC<ClientGalleryProps> = ({
                 {activeStudioName}
               </p>
               <StatusBadge status={project.status} />
-              <span
-                style={{
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  color: '#2E7D32',
-                  backgroundColor: '#E8F5E9',
-                  padding: '2px 8px',
-                  borderRadius: '6px',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                }}
-              >
-                <ShieldCheck size={12} /> Mode Preview Terlindungi
-              </span>
+              {project.hasWatermark && (
+                <span
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: 600,
+                    color: '#2E7D32',
+                    backgroundColor: '#E8F5E9',
+                    padding: '2px 8px',
+                    borderRadius: '6px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                  }}
+                >
+                  <ShieldCheck size={12} /> Preview Berwatermark
+                </span>
+              )}
             </div>
             <h1 style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text)' }}>
               {project.clientName}

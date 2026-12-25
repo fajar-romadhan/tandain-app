@@ -1,7 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
   PlusCircle,
-  FolderOpen,
   Loader2,
   CheckCircle2,
   MessageCircle,
@@ -20,15 +19,37 @@ import {
   extractDriveFolderId,
   getPhotosForDriveFolder,
   detectDriveFolder,
-  scanLocalPreviewFolder,
   type SmartDriveFolderInfo,
 } from '../../services/drive';
 import type { Project, StudioProfile, Photo } from '../../types';
+import type { CloudWriteResult } from '../../services/supabase';
+
+const SLUG_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
+
+const generateSecureSlug = (length = 20): string => {
+  const bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
+  let out = '';
+  for (let i = 0; i < length; i++) {
+    out += SLUG_ALPHABET[bytes[i] % SLUG_ALPHABET.length];
+  }
+  return out;
+};
+
+const generateSecurePin = (digits = 6): string => {
+  const bytes = new Uint8Array(digits);
+  crypto.getRandomValues(bytes);
+  let out = '';
+  for (let i = 0; i < digits; i++) {
+    out += String(bytes[i] % 10);
+  }
+  return out;
+};
 
 interface FgNewProjectModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onProjectCreated: (project: Project) => void;
+  onProjectCreated: (project: Project) => Promise<CloudWriteResult>;
   studio?: StudioProfile;
 }
 
@@ -53,7 +74,6 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
   const [isDetecting, setIsDetecting] = useState(false);
   const [detectedInfo, setDetectedInfo] = useState<SmartDriveFolderInfo | null>(null);
   const [selectedSubfolderId, setSelectedSubfolderId] = useState<string>('');
-  const [localPhotos, setLocalPhotos] = useState<Photo[]>([]);
   const [createdProject, setCreatedProject] = useState<Project | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedWaText, setCopiedWaText] = useState(false);
@@ -103,7 +123,7 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
       // Auto-populate client name if currently empty
       if (!clientName.trim() && info.folderTitle) {
         const cleaned = info.folderTitle
-          .replace(/^[0-9]+[\.\-\_\s]+/g, '')
+          .replace(/^[0-9]+[.\-_\s]+/g, '')
           .replace(/\b\w/g, (c) => c.toUpperCase());
         setClientName(cleaned.trim());
       }
@@ -130,22 +150,6 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
       }, 500);
     } else {
       setDetectedInfo(null);
-    }
-  };
-
-  const handleScanLocalFolder = async () => {
-    try {
-      setErrorMsg('');
-      const photos = await scanLocalPreviewFolder();
-      if (photos.length === 0) {
-        setErrorMsg('Tidak ditemukan file foto (JPG/PNG) di folder yang dipilih.');
-        return;
-      }
-      setLocalPhotos(photos);
-    } catch (err: any) {
-      if (err.name !== 'AbortError') {
-        setErrorMsg(err.message || 'Gagal memindai folder lokal.');
-      }
     }
   };
 
@@ -203,28 +207,34 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
       return;
     }
 
+    const cleanedPin = pinEnabled ? pinValue.trim() : '';
+    if (pinEnabled && (cleanedPin.length < 6 || cleanedPin.length > 16)) {
+      setErrorMsg('PIN galeri harus terdiri dari 6 sampai 16 karakter.');
+      return;
+    }
+
     setIsLoading(true);
     setErrorMsg('');
 
     try {
       let finalPhotos: Photo[] = [];
 
-      if (localPhotos.length > 0) {
-        finalPhotos = localPhotos;
-      } else if (detectedInfo && detectedInfo.photos.length > 0) {
+      if (detectedInfo && detectedInfo.photos.length > 0) {
         finalPhotos = detectedInfo.photos;
       } else {
         const result = await getPhotosForDriveFolder(folderId, clientName, undefined, selectedSubfolderId);
         finalPhotos = result.photos;
       }
 
-      const slug = clientName
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/(^-|-$)+/g, '') + '-' + Math.random().toString(36).substring(2, 6);
+      if (finalPhotos.length === 0) {
+        setErrorMsg('Tidak ada foto JPG/PNG yang ditemukan di folder Google Drive tersebut.');
+        return;
+      }
+
+      const slug = generateSecureSlug(20);
 
       const newProject: Project = {
-        id: 'proj_' + Date.now(),
+        id: 'proj_' + Date.now() + '_' + generateSecureSlug(6),
         slug,
         clientName: clientName.trim(),
         studioWhatsapp: finalWa,
@@ -234,7 +244,8 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
         driveFolderUrl: driveUrl.trim(),
         driveFolderId: folderId,
         quota: quotaNum,
-        pin: pinEnabled && pinValue.trim() ? pinValue.trim() : undefined,
+        pin: cleanedPin || undefined,
+        hasPin: Boolean(cleanedPin),
         hasWatermark: watermarkEnabled,
         status: 'belum_dibuka',
         locked: false,
@@ -246,7 +257,11 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
         submissionHistory: [],
       };
 
-      onProjectCreated(newProject);
+      const saveResult = await onProjectCreated(newProject);
+      if (!saveResult.ok) {
+        setErrorMsg(saveResult.error || 'Gagal menyimpan galeri ke server. Pastikan koneksi stabil dan Anda sudah login.');
+        return;
+      }
       setCreatedProject(newProject);
     } catch (err: any) {
       setErrorMsg('Terjadi kesalahan saat memproses galeri: ' + err.message);
@@ -260,7 +275,8 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
 
   const getCasualWaText = () => {
     if (!createdProject) return '';
-    return `Haii kak ${createdProject.clientName}! 🎉\nFoto-foto kamu udah siap nih~\n\nSilahkan Tandain foto favoritnya di sini yaa:\n${clientUrl}\n\nTinggal buka linknya, geser & tap ❤️ di foto yang kamu suka, terus kirim balik ke kita. Gampang banget langsung dari HP tanpa perlu download app! ✨\n\nKuota pilihan: *${createdProject.quota} foto* yaa!`;
+    const pinLine = createdProject.pin ? `\nKode PIN galeri: *${createdProject.pin}*` : '';
+    return `Haii kak ${createdProject.clientName}! 🎉\nFoto-foto kamu udah siap nih~\n\nSilahkan Tandain foto favoritnya di sini yaa:\n${clientUrl}${pinLine}\n\nTinggal buka linknya, geser & tap ❤️ di foto yang kamu suka, terus kirim balik ke kita. Gampang banget langsung dari HP tanpa perlu download app! ✨\n\nKuota pilihan: *${createdProject.quota} foto* yaa!`;
   };
 
   const handleCopyLink = () => {
@@ -315,7 +331,7 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
             Galeri Siap Dibagikan & Dipilih!
           </h3>
           <p style={{ fontSize: '13.5px', color: 'var(--text-secondary)', marginBottom: '20px' }}>
-            Project <b>{createdProject.clientName}</b> oleh <b>{createdProject.studioName}</b> ({createdProject.photos.length} foto) telah berhasil disiapkan dengan proteksi anti-download & privasi.
+            Project <b>{createdProject.clientName}</b> oleh <b>{createdProject.studioName}</b> ({createdProject.photos.length} foto) sudah tersimpan di server dan siap dibagikan ke klien.
           </p>
 
           {/* Client Link Box */}
@@ -411,7 +427,7 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
           >
             <ShieldCheck size={18} color="#2E7D32" style={{ flexShrink: 0 }} />
             <span>
-              <b>Privasi Vendor Terlindungi:</b> Unduh langsung dinonaktifkan di sisi klien. {createdProject.hasWatermark ? `Watermark "${createdProject.studioName}" aktif melintang pada preview foto.` : 'Watermark nonaktif.'}
+              <b>Foto Tetap di Google Drive Anda:</b> {createdProject.hasPin ? 'Galeri dilindungi verifikasi PIN di server. ' : ''}{createdProject.hasWatermark ? `Watermark "${createdProject.studioName}" aktif pada tampilan preview.` : 'Watermark nonaktif.'}
             </span>
           </div>
 
@@ -580,41 +596,6 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
             <p style={{ fontSize: '12px', color: 'var(--text-tertiary)', marginTop: '6px' }}>
               Pastikan akses folder Google Drive disetel ke "Siapa saja yang memiliki link".
             </p>
-          </div>
-
-          {/* Local Folder Scan Option (Zero Upload, 100% Accurate Filenames) */}
-          <div
-            style={{
-              padding: '12px 14px',
-              borderRadius: '12px',
-              backgroundColor: localPhotos.length > 0 ? '#E8F5E9' : '#F5F5F7',
-              border: localPhotos.length > 0 ? '1px solid #C8E6C9' : '1px solid var(--border-light)',
-              marginBottom: '16px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '12px',
-            }}
-          >
-            <div style={{ fontSize: '12.5px' }}>
-              {localPhotos.length > 0 ? (
-                <span style={{ color: '#2E7D32', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <CheckCircle2 size={16} /> {localPhotos.length} foto lokal terdeteksi
-                </span>
-              ) : (
-                <span style={{ color: 'var(--text-secondary)' }}>
-                  Scan nama file JPG langsung dari folder laptop (opsional)
-                </span>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={handleScanLocalFolder}
-              className="pill-btn pill-btn-ghost"
-              style={{ height: '32px', fontSize: '12px', padding: '0 12px', gap: '6px', whiteSpace: 'nowrap' }}
-            >
-              <FolderOpen size={14} /> {localPhotos.length > 0 ? 'Ganti Folder' : 'Pilih Folder'}
-            </button>
           </div>
 
           {/* Client Name */}
@@ -1052,8 +1033,7 @@ export const FgNewProjectModal: React.FC<FgNewProjectModalProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        const randomPin = String(Math.floor(1000 + Math.random() * 9000));
-                        setPinValue(randomPin);
+                        setPinValue(generateSecurePin(6));
                       }}
                       style={{
                         height: '42px',

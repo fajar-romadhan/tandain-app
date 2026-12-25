@@ -22,6 +22,7 @@ import type { AuthUser } from '../types';
 interface LandingPageProps {
   onCreateGallery: () => void;
   onOpenDashboard: () => void;
+  onOpenRawTool?: () => void;
   onOpenLogin?: () => void;
   user: AuthUser | null;
 }
@@ -29,6 +30,7 @@ interface LandingPageProps {
 export const LandingPage: React.FC<LandingPageProps> = ({
   onCreateGallery,
   onOpenDashboard,
+  onOpenRawTool,
   onOpenLogin: _onOpenLogin,
   user,
 }) => {
@@ -104,14 +106,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           style={{
             maxWidth: '1120px',
             margin: '0 auto',
-            padding: '14px 20px',
+            padding: '12px 16px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '10px',
           }}
         >
           {/* Brand Logo */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', flexShrink: 0 }}>
             <span style={{ fontSize: '22px' }}>📸</span>
             <span
               style={{
@@ -126,35 +130,60 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
 
           {/* Nav Actions */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            {onOpenRawTool && (
+              <button
+                onClick={onOpenRawTool}
+                className="pill-btn pill-btn-ghost"
+                style={{
+                  height: '38px',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                  color: '#0071E3',
+                  gap: '5px',
+                  borderRadius: '9999px',
+                  backgroundColor: 'rgba(0, 113, 227, 0.08)',
+                  padding: '0 12px',
+                  whiteSpace: 'nowrap',
+                }}
+                title="Tempel daftar foto dari chat WA dan salin file RAW secara lokal (Gratis, 0-Install)"
+              >
+                <HardDrive size={14} />
+                Sortir RAW WA
+              </button>
+            )}
+
             <button
               onClick={onOpenDashboard}
               className="pill-btn pill-btn-ghost"
               style={{
-                height: '36px',
-                fontSize: '13px',
+                height: '38px',
+                fontSize: '12.5px',
                 fontWeight: 600,
                 color: '#1D1D1F',
-                gap: '6px',
+                gap: '5px',
                 borderRadius: '9999px',
+                padding: '0 12px',
+                whiteSpace: 'nowrap',
               }}
             >
-              <Laptop size={15} />
-              {user ? (user.name || 'Dashboard') : 'Dashboard Fotografer'}
+              <Laptop size={14} />
+              {user ? (user.name || 'Dashboard') : 'Dashboard'}
             </button>
 
             <button
               onClick={onCreateGallery}
               className="pill-btn"
               style={{
-                height: '36px',
-                fontSize: '13px',
+                height: '38px',
+                fontSize: '12.5px',
                 fontWeight: 600,
-                padding: '0 16px',
-                gap: '6px',
+                padding: '0 14px',
+                gap: '5px',
                 borderRadius: '9999px',
                 backgroundColor: '#0071E3',
                 color: '#FFFFFF',
+                whiteSpace: 'nowrap',
                 boxShadow: '0 2px 8px rgba(0, 113, 227, 0.28)',
               }}
             >
@@ -314,7 +343,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <CheckCircle2 size={16} color="#34C759" /> Klien pilih di HP tanpa aplikasi
             </span>
             <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <CheckCircle2 size={16} color="#34C759" /> Auto-salin file RAW lokal
+              <CheckCircle2 size={16} color="#34C759" /> Auto-kumpulkan file RAW lokal (.ZIP)
             </span>
           </div>
         </div>
@@ -651,7 +680,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   Auto-Ambil File RAW di Laptop
                 </h3>
                 <p style={{ fontSize: '14.5px', color: '#6E6E73', lineHeight: 1.6 }}>
-                  Buka dashboard di laptop via Chrome atau Edge. Tandain otomatis membaca harddisk kamu, mencocokkan nomor file foto yang dipilih klien, dan mengemas file master RAW ke subfolder baru dalam hitungan detik.
+                  Buka dashboard di laptop. Tandain otomatis membaca folder master di harddisk kamu secara lokal, mencocokkan nama file foto pilihan klien, lalu mengemas file RAW yang cocok menjadi arsip .ZIP siap edit (atau salin daftar nama file / .TXT).
                 </p>
               </div>
 
@@ -855,7 +884,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               marginBottom: '10px',
             }}
           >
-            PENGALAMAN KLIENT
+            PENGALAMAN KLIEN
           </div>
 
           <h2
@@ -1589,7 +1618,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               Auto-Ambil RAW di Laptop
             </h3>
             <p style={{ fontSize: '14px', color: '#6E6E73', lineHeight: 1.6 }}>
-              Buka dashboard fotografer di laptop, klik "Ambil RAW". Sistem otomatis mencari dan menyalin file RAW master ke folder baru. Selesai!
+              Buka dashboard fotografer di laptop, klik "Ambil RAW". Sistem otomatis mencocokkan file RAW master dan mengemasnya ke arsip .ZIP lokal (atau export daftar nama file). Selesai!
             </p>
           </div>
         </div>

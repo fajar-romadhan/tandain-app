@@ -16,21 +16,25 @@ import {
   MessageCircle,
   Download,
   BookOpen,
+  Pencil,
 } from 'lucide-react';
 import { StatusBadge } from '../StatusBadge';
 import { FgRawModal } from './FgRawModal';
 import { FgGuideModal } from './FgGuideModal';
+import { FgEditProjectModal } from './FgEditProjectModal';
 import { formatAsTxtList, downloadBlobFile } from '../../services/exportList';
 import { downloadPhotoHd } from '../../services/photoDownload';
-import { fetchProjectFromCloud } from '../../services/supabase';
+import { fetchOwnerProjectById, type CloudWriteResult } from '../../services/supabase';
 import type { Project, StudioProfile } from '../../types';
 
 interface FgProjectDetailProps {
   project: Project;
   studio: StudioProfile;
   onBack: () => void;
-  onUpdateProject: (updated: Project) => void;
+  onUpdateProject: (updated: Project, options?: { syncPhotos?: boolean }) => Promise<CloudWriteResult>;
+  onSyncProjectFromServer?: (synced: Project) => void;
   onOpenClientView: (slug: string) => void;
+  onOpenRawTool?: () => void;
   onDeleteProject: (id: string) => void;
 }
 
@@ -39,10 +43,13 @@ export const FgProjectDetail: React.FC<FgProjectDetailProps> = ({
   studio: _studio,
   onBack,
   onUpdateProject,
+  onSyncProjectFromServer,
   onOpenClientView,
+  onOpenRawTool,
   onDeleteProject,
 }) => {
   const [isRawModalOpen, setIsRawModalOpen] = useState(false);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isGuideOpen, setIsGuideOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedNames, setCopiedNames] = useState(false);
@@ -62,8 +69,9 @@ export const FgProjectDetail: React.FC<FgProjectDetailProps> = ({
     let isCancelled = false;
     const checkLiveUpdates = async () => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      if (!project.ownerId) return;
       try {
-        const remote = await fetchProjectFromCloud(project.slug);
+        const remote = await fetchOwnerProjectById(project.id, project.ownerId);
         if (isCancelled || !remote) return;
         const statusChanged = remote.status !== project.status;
         const lockChanged = remote.locked !== project.locked;
@@ -73,7 +81,7 @@ export const FgProjectDetail: React.FC<FgProjectDetailProps> = ({
           remote.selectedFileNames.some((name, idx) => name !== project.selectedFileNames[idx]);
 
         if (statusChanged || lockChanged || watermarkChanged || selectionChanged) {
-          onUpdateProject({
+          const synced: Project = {
             ...project,
             status: remote.status,
             locked: remote.locked,
@@ -81,7 +89,11 @@ export const FgProjectDetail: React.FC<FgProjectDetailProps> = ({
             selectedFileNames: remote.selectedFileNames,
             submissionHistory: remote.submissionHistory || project.submissionHistory,
             revisionRound: remote.revisionRound || project.revisionRound,
-          });
+          };
+          // Sinkronkan state lokal saja tanpa memicu write-loop kembali ke Supabase
+          if (onSyncProjectFromServer) {
+            onSyncProjectFromServer(synced);
+          }
 
           if (statusChanged && remote.status === 'udah_kirim') {
             showActionToast('🎉 Klien baru saja mengirimkan pilihan foto!');
@@ -97,7 +109,7 @@ export const FgProjectDetail: React.FC<FgProjectDetailProps> = ({
       isCancelled = true;
       clearInterval(interval);
     };
-  }, [project, onUpdateProject]);
+  }, [project, onSyncProjectFromServer]);
 
   const selectedPhotos = project.photos.filter((p) => project.selectedFileNames.includes(p.name));
 
@@ -163,12 +175,20 @@ export const FgProjectDetail: React.FC<FgProjectDetailProps> = ({
   return (
     <div style={{ maxWidth: '1000px', margin: '0 auto', padding: '24px 16px' }}>
       {/* Top Breadcrumb & Controls */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '20px' }}>
         <button onClick={onBack} className="pill-btn pill-btn-ghost" style={{ gap: '6px' }}>
           <ArrowLeft size={16} /> Kembali ke Daftar Project
         </button>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <button
+            onClick={() => setIsEditModalOpen(true)}
+            className="pill-btn pill-btn-secondary"
+            style={{ height: '38px', fontSize: '13px', gap: '6px' }}
+            title="Edit nama klien, kuota, PIN, masa aktif, atau scan ulang Drive"
+          >
+            <Pencil size={15} /> Edit Project
+          </button>
           <button
             onClick={() => setIsGuideOpen(true)}
             className="pill-btn pill-btn-ghost"
@@ -232,9 +252,9 @@ export const FgProjectDetail: React.FC<FgProjectDetailProps> = ({
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '6px', flexWrap: 'wrap' }}>
               <StatusBadge status={project.status} />
-              {project.pin && (
+              {(project.hasPin || project.pin) && (
                 <span style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <Lock size={13} /> PIN: <b>{project.pin}</b>
+                  <Lock size={13} /> PIN Aktif (terenkripsi)
                 </span>
               )}
               {/* Watermark Toggle Badge */}
@@ -538,10 +558,25 @@ export const FgProjectDetail: React.FC<FgProjectDetailProps> = ({
         </div>
       )}
 
+      {/* Edit Project Modal (CRUD Update) */}
+      <FgEditProjectModal
+        isOpen={isEditModalOpen}
+        project={project}
+        onClose={() => setIsEditModalOpen(false)}
+        onSaveProject={async (updated, options) => {
+          const res = await onUpdateProject(updated, options);
+          if (res.ok) {
+            showActionToast('✅ Perubahan project berhasil disimpan!');
+          }
+          return res;
+        }}
+      />
+
       {/* Guide Modal */}
       <FgGuideModal
         isOpen={isGuideOpen}
         onClose={() => setIsGuideOpen(false)}
+        onOpenRawTool={onOpenRawTool}
       />
     </div>
   );

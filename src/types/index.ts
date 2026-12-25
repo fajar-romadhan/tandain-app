@@ -24,7 +24,10 @@ export interface Project {
   driveFolderUrl: string;
   driveFolderId: string;
   quota: number;
+  /** Plaintext PIN hanya dipakai sementara saat input/kirim; tidak pernah dikembalikan dari DB */
   pin?: string;
+  /** Status apakah proyek dilindungi PIN di server */
+  hasPin?: boolean;
   hasWatermark: boolean;
   status: ProjectStatus;
   locked: boolean;

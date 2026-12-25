@@ -14,12 +14,17 @@ import {
   BookOpen,
   Sparkles,
   X,
+  HardDrive,
+  Pencil,
+  Trash2,
 } from 'lucide-react';
 import { StatusBadge } from '../StatusBadge';
 import { FgNewProjectModal } from './FgNewProjectModal';
+import { FgEditProjectModal } from './FgEditProjectModal';
 import { FgStudioSettings } from './FgStudioSettings';
 import { FgGuideModal } from './FgGuideModal';
 import type { Project, StudioProfile, AuthUser } from '../../types';
+import type { CloudWriteResult } from '../../services/supabase';
 
 interface FgDashboardProps {
   projects: Project[];
@@ -27,9 +32,12 @@ interface FgDashboardProps {
   user?: AuthUser | null;
   defaultTab?: 'projects' | 'settings';
   onSelectProject: (project: Project) => void;
-  onCreateProject: (newProject: Project) => void;
+  onCreateProject: (newProject: Project) => Promise<CloudWriteResult>;
+  onUpdateProject?: (updated: Project, options?: { syncPhotos?: boolean }) => Promise<CloudWriteResult>;
+  onDeleteProject?: (id: string) => void;
   onUpdateStudio: (updated: StudioProfile) => void;
   onOpenClientView: (slug: string) => void;
+  onOpenRawTool?: () => void;
   onOpenLanding?: () => void;
   onOpenLogin?: () => void;
   onLogout?: () => void;
@@ -42,8 +50,11 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
   defaultTab,
   onSelectProject,
   onCreateProject,
+  onUpdateProject,
+  onDeleteProject,
   onUpdateStudio,
   onOpenClientView,
+  onOpenRawTool,
   onOpenLanding,
   onOpenLogin,
   onLogout,
@@ -52,6 +63,7 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
+  const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [isGuideModalOpen, setIsGuideModalOpen] = useState(false);
   const [showGuideBanner, setShowGuideBanner] = useState<boolean>(() => {
     try {
@@ -62,6 +74,13 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
   });
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage((curr) => (curr === msg ? null : curr));
+    }, 2600);
+  };
 
   const handleDismissGuideBanner = () => {
     setShowGuideBanner(false);
@@ -116,6 +135,7 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexWrap: 'wrap',
             gap: '12px',
           }}
         >
@@ -142,7 +162,7 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
           </div>
 
           {/* Navigation Tabs */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             <button
               onClick={() => setActiveTab('projects')}
               className={`pill-btn ${activeTab === 'projects' ? 'pill-btn-primary' : 'pill-btn-ghost'}`}
@@ -150,6 +170,25 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
             >
               <FolderKanban size={16} /> Project ({projects.length})
             </button>
+
+            {onOpenRawTool && (
+              <button
+                onClick={onOpenRawTool}
+                className="pill-btn pill-btn-ghost"
+                style={{
+                  height: '38px',
+                  fontSize: '13px',
+                  gap: '6px',
+                  border: '1px solid rgba(52, 199, 89, 0.35)',
+                  backgroundColor: 'rgba(52, 199, 89, 0.08)',
+                  color: '#1F8A3B',
+                  fontWeight: 600,
+                }}
+                title="Tempel daftar nomor foto dari chat WA dan salin RAW langsung ke folder"
+              >
+                <HardDrive size={16} /> Sortir RAW WA
+              </button>
+            )}
 
             <button
               onClick={() => setActiveTab('settings')}
@@ -514,7 +553,7 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
                       </div>
 
                       {/* Right: Actions */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                         <button
                           onClick={(e) => handleCopyLink(project, e)}
                           className={`pill-btn ${copiedId === project.id ? 'pill-btn-heart' : 'pill-btn-secondary'}`}
@@ -550,6 +589,41 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
                         >
                           <Eye size={15} />
                         </button>
+
+                        {onUpdateProject && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setEditingProject(project);
+                            }}
+                            className="pill-btn pill-btn-secondary"
+                            style={{ height: '36px', width: '36px', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                            title="Edit project (nama, kuota, PIN, masa aktif)"
+                            aria-label="Edit project"
+                          >
+                            <Pencil size={15} />
+                          </button>
+                        )}
+
+                        {onDeleteProject && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (confirm(`Yakin ingin menghapus project "${project.clientName}"?`)) {
+                                onDeleteProject(project.id);
+                                showToast(`Project "${project.clientName}" dihapus.`);
+                              }
+                            }}
+                            className="pill-btn pill-btn-ghost"
+                            style={{ height: '36px', width: '36px', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--heart)' }}
+                            title="Hapus project"
+                            aria-label="Hapus project"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        )}
 
                         <button
                           type="button"
@@ -594,11 +668,28 @@ export const FgDashboard: React.FC<FgDashboardProps> = ({
         studio={studio}
       />
 
-      {/* Workflow & Dashboard Guide Modal */}
+      {/* Edit Project Modal (CRUD Update) */}
+      {onUpdateProject && (
+        <FgEditProjectModal
+          isOpen={!!editingProject}
+          project={editingProject}
+          onClose={() => setEditingProject(null)}
+          onSaveProject={async (updated, options) => {
+            const res = await onUpdateProject(updated, options);
+            if (res.ok) {
+              showToast(`Perubahan "${updated.clientName}" tersimpan!`);
+            }
+            return res;
+          }}
+        />
+      )}
+
+      {/* Workflow & Dashboard Course Guide Modal */}
       <FgGuideModal
         isOpen={isGuideModalOpen}
         onClose={() => setIsGuideModalOpen(false)}
         onOpenNewProject={() => setIsNewProjectModalOpen(true)}
+        onOpenRawTool={onOpenRawTool}
       />
 
       {/* Toast Notification */}

@@ -1,5 +1,4 @@
 import type { Photo } from '../types';
-import { SAMPLE_GRADUATION_PHOTOS, SAMPLE_WEDDING_PHOTOS } from './sampleData';
 
 export const extractDriveFolderId = (url: string): string | null => {
   if (!url) return null;
@@ -138,59 +137,6 @@ export const getPhotosForDriveFolder = async (
     throw err;
   }
 
-  // Fallback in case folder is empty
-  const isWisuda = _clientName.toLowerCase().includes('wisuda') || _clientName.toLowerCase().includes('grad');
-  const baseSample = isWisuda ? SAMPLE_GRADUATION_PHOTOS : SAMPLE_WEDDING_PHOTOS;
-
-  const simulatedPhotos = baseSample.map((p, idx) => {
-    const num = String(idx + 1).padStart(3, '0');
-    const prefix = isWisuda ? 'WISUDA_' : 'IMG_';
-    return {
-      ...p,
-      id: `${folderId}-photo-${idx}`,
-      name: `${prefix}${num}.JPG`,
-    };
-  });
-
-  return {
-    photos: simulatedPhotos,
-    isLive: false,
-    totalFound: simulatedPhotos.length,
-  };
-};
-
-/**
- * Scan local JPG folder from laptop directly (Alternative 0-config method)
- * Reads actual file names and thumbnail blobs in 0.1s without uploading to cloud
- */
-export const scanLocalPreviewFolder = async (): Promise<Photo[]> => {
-  if (typeof window === 'undefined' || !('showDirectoryPicker' in window)) {
-    throw new Error('Browser belum mendukung File System Access API. Gunakan Chrome atau Edge.');
-  }
-
-  const dirHandle = await (window as any).showDirectoryPicker();
-  const photos: Photo[] = [];
-  let idx = 0;
-
-  for await (const entry of dirHandle.values()) {
-    if (entry.kind === 'file') {
-      const ext = entry.name.split('.').pop()?.toLowerCase();
-      if (ext === 'jpg' || ext === 'jpeg' || ext === 'png' || ext === 'webp') {
-        const file = await entry.getFile();
-        const blobUrl = URL.createObjectURL(file);
-        photos.push({
-          id: `local-${idx}`,
-          name: entry.name,
-          url: blobUrl,
-          aspectRatio: 1.5,
-        });
-        idx++;
-      }
-    }
-  }
-
-  // Sort by filename naturally
-  photos.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
-
-  return photos;
+  // Jangan fallback diam-diam ke foto contoh jika folder Drive kosong
+  throw new Error('Folder Google Drive tidak berisi foto JPG/PNG yang dapat dibaca. Pastikan folder publik dan berisi foto.');
 };

@@ -60,18 +60,88 @@ export const isCloudEnabled = (): boolean => !!(DEFAULT_SUPABASE_URL && DEFAULT_
 // Row mapping
 // ---------------------------------------------------------------------------
 
+export interface CloudWriteResult {
+  ok: boolean;
+  error?: string;
+  code?: string;
+}
+
+export type ClientProjectFetchStatus =
+  | 'ok'
+  | 'pin_required'
+  | 'invalid_pin'
+  | 'rate_limited'
+  | 'expired'
+  | 'not_found'
+  | 'error';
+
+export interface ClientProjectFetchResult {
+  status: ClientProjectFetchStatus;
+  project?: Project;
+  studioName?: string;
+  remainingAttempts?: number;
+  retryAfterSeconds?: number;
+  error?: string;
+}
+
+export interface ClientProjectUpdateResult extends CloudWriteResult {
+  status?: Project['status'];
+  locked?: boolean;
+  selectedFileNames?: string[];
+  submissionHistory?: Project['submissionHistory'];
+  remainingAttempts?: number;
+  retryAfterSeconds?: number;
+}
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const ensureOwnerCloudSession = async (
+  client: SupabaseClient,
+  ownerId: string
+): Promise<CloudWriteResult> => {
+  if (!UUID_REGEX.test(ownerId)) {
+    return {
+      ok: false,
+      code: 'INVALID_SESSION',
+      error: 'Sesi lokal/demo tidak terhubung ke database cloud. Silakan masuk dengan akun Google atau email terverifikasi.',
+    };
+  }
+  const { data, error } = await client.auth.getSession();
+  if (error || !data.session?.user) {
+    return {
+      ok: false,
+      code: 'NO_SESSION',
+      error: 'Sesi login Anda sudah habis atau belum terverifikasi. Silakan login ulang sebelum menyimpan.',
+    };
+  }
+  if (data.session.user.id !== ownerId) {
+    return {
+      ok: false,
+      code: 'SESSION_MISMATCH',
+      error: 'Sesi akun tidak cocok. Muat ulang halaman lalu login ulang.',
+    };
+  }
+  return { ok: true };
+};
+
 const rowToProject = (data: any): Project => ({
   id: data.id,
   slug: data.slug,
   clientName: data.client_name,
   sessionDate: data.session_date || undefined,
-  driveFolderUrl: data.drive_folder_url,
-  driveFolderId: data.drive_folder_id,
+  driveFolderUrl: data.drive_folder_url || '',
+  driveFolderId: data.drive_folder_id || '',
   quota: data.quota,
-  pin: data.pin || undefined,
-  hasWatermark: data.has_watermark,
+  // Plaintext PIN tidak pernah dikembalikan dari database setelah migrasi 003
+  pin: undefined,
+  hasPin: Boolean(
+    data.has_pin ||
+      data.pin_hash ||
+      (typeof data.pin === 'string' && data.pin.trim() !== '')
+  ),
+  hasWatermark: Boolean(data.has_watermark),
   status: data.status,
-  locked: data.locked,
+  locked: Boolean(data.locked),
   activeSelectorDeviceId: data.active_selector_device_id || undefined,
   photos: data.photos || [],
   selectedFileNames: data.selected_file_names || [],
@@ -87,59 +157,71 @@ const rowToProject = (data: any): Project => ({
 });
 
 // ---------------------------------------------------------------------------
-// Photographer (owner) operations — protected by RLS: owner_id = auth.uid()
+// Photographer (owner) operations — protected by RLS: owner_id = (select auth.uid())
 // ---------------------------------------------------------------------------
 
 /**
  * Insert or update a project owned by the logged-in photographer.
- * @param preservePhotos - When true, skip updating the `photos` column so
- *   existing photos in the DB are never accidentally overwritten with an
- *   empty array from a client-side cache that doesn't hold the full photo list.
+ * Gagal simpan ke cloud SELALU mengembalikan error eksplisit (tidak pernah diam-diam).
  */
 export const saveProjectToCloud = async (
   project: Project,
   ownerId: string,
   preservePhotos = false,
-): Promise<boolean> => {
+): Promise<CloudWriteResult> => {
   const client = getSupabaseClient();
-  if (!client) return false;
+  if (!client) {
+    return { ok: false, error: 'Koneksi ke server database belum terkonfigurasi.' };
+  }
+
+  const sessionCheck = await ensureOwnerCloudSession(client, ownerId);
+  if (!sessionCheck.ok) return sessionCheck;
 
   try {
     if (preservePhotos) {
-      // Metadata-only update — never touch the photos column
-      const { error } = await client
+      // Metadata-only update — never touch the photos column or existing pin_hash unless pin is explicitly passed
+      const updatePayload: Record<string, unknown> = {
+        owner_id: ownerId,
+        client_name: project.clientName,
+        session_date: project.sessionDate || null,
+        drive_folder_url: project.driveFolderUrl,
+        drive_folder_id: project.driveFolderId,
+        quota: project.quota,
+        has_watermark: project.hasWatermark,
+        status: project.status,
+        locked: project.locked,
+        active_selector_device_id: project.activeSelectorDeviceId || null,
+        selected_file_names: project.selectedFileNames,
+        submission_history: project.submissionHistory,
+        revision_round: project.revisionRound,
+        last_opened_at: project.lastOpenedAt || null,
+        expires_at: project.expiresAt,
+        studio_name: project.studioName || null,
+        studio_whatsapp: project.studioWhatsapp || null,
+        wa_template: project.waTemplate || null,
+      };
+      if (project.pin !== undefined) {
+        updatePayload.pin = project.pin;
+      }
+
+      const { data, error } = await client
         .from('projects')
-        .update({
-          owner_id: ownerId,
-          client_name: project.clientName,
-          session_date: project.sessionDate || null,
-          drive_folder_url: project.driveFolderUrl,
-          drive_folder_id: project.driveFolderId,
-          quota: project.quota,
-          pin: project.pin || null,
-          has_watermark: project.hasWatermark,
-          status: project.status,
-          locked: project.locked,
-          active_selector_device_id: project.activeSelectorDeviceId || null,
-          selected_file_names: project.selectedFileNames,
-          submission_history: project.submissionHistory,
-          revision_round: project.revisionRound,
-          last_opened_at: project.lastOpenedAt || null,
-          expires_at: project.expiresAt,
-          studio_name: project.studioName || null,
-          studio_whatsapp: project.studioWhatsapp || null,
-          wa_template: project.waTemplate || null,
-        })
+        .update(updatePayload)
         .eq('id', project.id)
-        .eq('owner_id', ownerId);
+        .eq('owner_id', ownerId)
+        .select('id');
+
       if (error) {
         console.error('Supabase update (preservePhotos) error:', error);
-        return false;
+        return { ok: false, code: error.code, error: `Gagal memperbarui di database: ${error.message}` };
       }
-      return true;
+      if (!data || data.length === 0) {
+        return { ok: false, code: 'NO_ROWS_UPDATED', error: 'Proyek tidak ditemukan di server atau akses ditolak.' };
+      }
+      return { ok: true };
     }
 
-    // Full upsert including photos (used only on initial project creation)
+    // Full upsert including photos (used on initial project creation)
     const payload = {
       id: project.id,
       slug: project.slug,
@@ -149,7 +231,7 @@ export const saveProjectToCloud = async (
       drive_folder_url: project.driveFolderUrl,
       drive_folder_id: project.driveFolderId,
       quota: project.quota,
-      pin: project.pin || null,
+      pin: project.pin && project.pin.trim() ? project.pin.trim() : null,
       has_watermark: project.hasWatermark,
       status: project.status,
       locked: project.locked,
@@ -168,19 +250,22 @@ export const saveProjectToCloud = async (
     const { error } = await client.from('projects').upsert(payload, { onConflict: 'id' });
     if (error) {
       console.error('Supabase upsert error:', error);
-      return false;
+      return { ok: false, code: error.code, error: `Gagal menyimpan galeri ke server: ${error.message}` };
     }
-    return true;
-  } catch (err) {
+    return { ok: true };
+  } catch (err: any) {
     console.error('Cloud save failed:', err);
-    return false;
+    return { ok: false, error: err?.message || 'Koneksi ke server database gagal.' };
   }
 };
 
 /** Load ONLY the projects belonging to this photographer. */
-export const fetchOwnerProjects = async (ownerId: string): Promise<Project[] | null> => {
+export const fetchOwnerProjects = async (ownerId: string): Promise<{ projects: Project[] | null; error?: string }> => {
   const client = getSupabaseClient();
-  if (!client) return null;
+  if (!client) return { projects: null, error: 'Koneksi ke server belum tersedia.' };
+
+  const sessionCheck = await ensureOwnerCloudSession(client, ownerId);
+  if (!sessionCheck.ok) return { projects: null, error: sessionCheck.error };
 
   const { data, error } = await client
     .from('projects')
@@ -190,21 +275,40 @@ export const fetchOwnerProjects = async (ownerId: string): Promise<Project[] | n
 
   if (error) {
     console.error('Gagal memuat proyek vendor:', error);
-    return null;
+    return { projects: null, error: error.message };
   }
-  return (data || []).map(rowToProject);
+  return { projects: (data || []).map(rowToProject) };
 };
 
-export const deleteProjectFromCloud = async (projectId: string, ownerId: string): Promise<boolean> => {
+/** Fetch a single project belonging to the authenticated photographer (used for detail polling). */
+export const fetchOwnerProjectById = async (projectId: string, ownerId: string): Promise<Project | null> => {
   const client = getSupabaseClient();
-  if (!client) return false;
+  if (!client || !UUID_REGEX.test(ownerId)) return null;
+
+  const { data, error } = await client
+    .from('projects')
+    .select('*')
+    .eq('id', projectId)
+    .eq('owner_id', ownerId)
+    .maybeSingle();
+
+  if (error || !data) return null;
+  return rowToProject(data);
+};
+
+export const deleteProjectFromCloud = async (projectId: string, ownerId: string): Promise<CloudWriteResult> => {
+  const client = getSupabaseClient();
+  if (!client) return { ok: false, error: 'Koneksi ke server belum tersedia.' };
+
+  const sessionCheck = await ensureOwnerCloudSession(client, ownerId);
+  if (!sessionCheck.ok) return sessionCheck;
 
   const { error } = await client.from('projects').delete().eq('id', projectId).eq('owner_id', ownerId);
   if (error) {
     console.error('Gagal menghapus proyek:', error);
-    return false;
+    return { ok: false, code: error.code, error: `Gagal menghapus proyek di server: ${error.message}` };
   }
-  return true;
+  return { ok: true };
 };
 
 /** Live updates for every project owned by this photographer (e.g. client picks photos). */
@@ -263,9 +367,15 @@ export const fetchStudioProfileFromCloud = async (ownerId: string): Promise<Part
 };
 
 /** Save profile and refresh the branding snapshot on all of this vendor's projects. */
-export const saveStudioProfileToCloud = async (ownerId: string, profile: StudioProfile): Promise<boolean> => {
+export const saveStudioProfileToCloud = async (
+  ownerId: string,
+  profile: StudioProfile
+): Promise<CloudWriteResult> => {
   const client = getSupabaseClient();
-  if (!client) return false;
+  if (!client) return { ok: false, error: 'Koneksi ke server database belum tersedia.' };
+
+  const sessionCheck = await ensureOwnerCloudSession(client, ownerId);
+  if (!sessionCheck.ok) return sessionCheck;
 
   const { error } = await client.from('studio_profiles').upsert(
     {
@@ -283,7 +393,7 @@ export const saveStudioProfileToCloud = async (ownerId: string, profile: StudioP
 
   if (error) {
     console.error('Gagal menyimpan profil studio:', error);
-    return false;
+    return { ok: false, code: error.code, error: `Gagal menyimpan profil studio: ${error.message}` };
   }
 
   const { error: syncError } = await client
@@ -295,85 +405,141 @@ export const saveStudioProfileToCloud = async (ownerId: string, profile: StudioP
     })
     .eq('owner_id', ownerId);
 
-  if (syncError) console.warn('Gagal sinkron branding ke proyek:', syncError);
-  return true;
+  if (syncError) {
+    console.warn('Gagal sinkron branding ke proyek:', syncError);
+    return {
+      ok: false,
+      code: syncError.code,
+      error: `Profil tersimpan, tetapi gagal menyinkronkan ke proyek: ${syncError.message}`,
+    };
+  }
+  return { ok: true };
 };
 
 // ---------------------------------------------------------------------------
-// Client (no login) operations
+// Client (no login) operations — strictly via SECURITY DEFINER RPCs (003)
 // ---------------------------------------------------------------------------
 
-/** Fetch a project by slug from Supabase (public read for gallery links). */
-export const fetchProjectFromCloud = async (slug: string): Promise<Project | null> => {
+/**
+ * Fetch a gallery for the client via `client_get_project(slug, pin, device_id)`.
+ * Server enforces PIN verification, rate limiting, expiration, and returns only
+ * the restricted gallery columns (never PIN, pin_hash, owner_id, or Drive URL).
+ */
+export const clientFetchProjectFromCloud = async (
+  slug: string,
+  pin?: string,
+  deviceId?: string
+): Promise<ClientProjectFetchResult> => {
   const client = getSupabaseClient();
-  if (!client) return null;
+  if (!client) {
+    return { status: 'error', error: 'Koneksi ke server belum tersedia.' };
+  }
 
   try {
-    const { data, error } = await client
-      .from('projects')
-      .select('*')
-      .eq('slug', slug)
-      .maybeSingle();
+    const { data, error } = await client.rpc('client_get_project', {
+      p_slug: slug,
+      p_pin: pin?.trim() || null,
+      p_device_id: deviceId || null,
+    });
 
-    if (error || !data) return null;
-    return rowToProject(data);
-  } catch (err) {
-    console.error('Cloud fetch failed:', err);
-    return null;
+    if (error) {
+      console.error('RPC client_get_project error:', error);
+      return { status: 'error', error: error.message || 'Gagal membuka galeri dari server.' };
+    }
+
+    const res = data as Record<string, any> | null;
+    if (!res) {
+      return { status: 'not_found' };
+    }
+
+    if (res.ok === true && res.project) {
+      return {
+        status: 'ok',
+        project: rowToProject(res.project),
+      };
+    }
+
+    switch (res.code) {
+      case 'PIN_REQUIRED':
+        return {
+          status: 'pin_required',
+          studioName: typeof res.studio_name === 'string' ? res.studio_name : undefined,
+        };
+      case 'INVALID_PIN':
+        return {
+          status: 'invalid_pin',
+          remainingAttempts: typeof res.remaining_attempts === 'number' ? res.remaining_attempts : undefined,
+          error: 'PIN salah. Silakan periksa kembali PIN dari fotografermu.',
+        };
+      case 'RATE_LIMITED':
+        return {
+          status: 'rate_limited',
+          retryAfterSeconds: typeof res.retry_after_seconds === 'number' ? res.retry_after_seconds : 900,
+          error: 'Terlalu banyak percobaan PIN salah. Tunggu beberapa menit sebelum mencoba lagi.',
+        };
+      case 'EXPIRED':
+        return {
+          status: 'expired',
+          error: 'Masa aktif galeri ini sudah berakhir. Hubungi fotografer untuk memperpanjang akses.',
+        };
+      case 'NOT_FOUND':
+        return { status: 'not_found' };
+      default:
+        return { status: 'error', error: res.error || 'Gagal memuat galeri.' };
+    }
+  } catch (err: any) {
+    console.error('Cloud client fetch failed:', err);
+    return { status: 'error', error: err?.message || 'Tidak dapat menghubungi server galeri.' };
   }
 };
 
 /**
- * Client-side update via restricted RPC: only selection-related columns can change,
- * owner/quota/photos are untouchable, and a locked gallery cannot be reopened.
+ * Client-side update via restricted RPC `client_update_project`:
+ * validates slug + PIN on server, enforces quota & photo membership on server,
+ * rejects locked/expired projects, and only updates selection columns.
  */
-export const clientUpdateProjectInCloud = async (project: Project): Promise<boolean> => {
+export const clientUpdateProjectInCloud = async (
+  project: Project,
+  pin?: string,
+  deviceId?: string
+): Promise<ClientProjectUpdateResult> => {
   const client = getSupabaseClient();
-  if (!client) return false;
+  if (!client) return { ok: false, error: 'Koneksi ke server belum tersedia.' };
 
-  const { error } = await client.rpc('client_update_project', {
+  const { data, error } = await client.rpc('client_update_project', {
     p_slug: project.slug,
+    p_pin: pin?.trim() || null,
+    p_device_id: deviceId || null,
     p_selected_file_names: project.selectedFileNames,
     p_status: project.status,
     p_locked: project.locked,
     p_active_selector_device_id: project.activeSelectorDeviceId || null,
-    p_submission_history: project.submissionHistory,
     p_last_opened_at: project.lastOpenedAt || null,
   });
 
   if (error) {
     console.error('Gagal menyimpan pilihan klien:', error);
-    return false;
+    return { ok: false, code: error.code, error: `Gagal menyimpan pilihan ke server: ${error.message}` };
   }
-  return true;
-};
 
-// Subscribe to real-time changes on a single project (client gallery)
-export const subscribeProjectFromCloud = (
-  slug: string,
-  onUpdate: (updatedProject: Project) => void
-): (() => void) => {
-  const client = getSupabaseClient();
-  if (!client) return () => {};
+  const res = data as Record<string, any> | null;
+  if (!res || res.ok !== true) {
+    return {
+      ok: false,
+      code: res?.code || 'UPDATE_REJECTED',
+      error: res?.error || 'Perubahan ditolak oleh server.',
+      remainingAttempts: typeof res?.remaining_attempts === 'number' ? res.remaining_attempts : undefined,
+      retryAfterSeconds: typeof res?.retry_after_seconds === 'number' ? res.retry_after_seconds : undefined,
+    };
+  }
 
-  const channel = client
-    .channel(`project_${slug}`)
-    .on(
-      'postgres_changes',
-      {
-        event: 'UPDATE',
-        schema: 'public',
-        table: 'projects',
-        filter: `slug=eq.${slug}`,
-      },
-      (payload) => {
-        if (payload.new) onUpdate(rowToProject(payload.new));
-      }
-    )
-    .subscribe();
-
-  return () => {
-    client.removeChannel(channel);
+  return {
+    ok: true,
+    code: 'OK',
+    status: res.status as Project['status'],
+    locked: Boolean(res.locked),
+    selectedFileNames: Array.isArray(res.selected_file_names) ? res.selected_file_names : undefined,
+    submissionHistory: Array.isArray(res.submission_history) ? res.submission_history : undefined,
   };
 };
 
@@ -386,16 +552,14 @@ export const subscribeProjectFromCloud = (
  * Without this, a disabled provider sends the user to a raw JSON error page.
  */
 export const isGoogleProviderEnabled = async (): Promise<boolean> => {
-  try {
-    const res = await fetch(`${DEFAULT_SUPABASE_URL}/auth/v1/settings`, {
-      headers: { apikey: DEFAULT_SUPABASE_ANON_KEY },
-    });
-    if (!res.ok) return true; // can't tell — let Supabase decide
-    const json = await res.json();
-    return !!json?.external?.google;
-  } catch {
-    return true;
+  const res = await fetch(`${DEFAULT_SUPABASE_URL}/auth/v1/settings`, {
+    headers: { apikey: DEFAULT_SUPABASE_ANON_KEY },
+  });
+  if (!res.ok) {
+    throw new Error('Server autentikasi sedang bermasalah. Coba beberapa saat lagi.');
   }
+  const json = await res.json();
+  return !!json?.external?.google;
 };
 
 export const signInWithGoogle = async (redirectTo?: string): Promise<void> => {
@@ -597,30 +761,6 @@ export const signUpWithEmail = async (
     user,
     requiresEmailConfirmation: true,
   };
-};
-
-/**
- * Jalur Masuk Cepat: Aktifkan sesi studio langsung tanpa hambatan
- */
-export const startDirectStudioSession = (studioName: string, email: string, whatsapp?: string): AuthUser => {
-  const cleanEmail = email.trim().toLowerCase();
-  const cleanStudio = studioName.trim();
-  const user: AuthUser = {
-    id: 'studio_' + btoa(cleanEmail).replace(/[^a-zA-Z0-9]/g, '').slice(0, 16),
-    email: cleanEmail,
-    name: cleanStudio,
-  };
-  setLocalWebUser(user);
-
-  // Cache initial studio profile
-  saveStudioProfileToCloud(user.id, {
-    studioName: cleanStudio,
-    whatsapp: whatsapp ? whatsapp.trim() : '',
-    accentColor: '#1D1D1F',
-    waTemplate: '',
-  }).catch(console.warn);
-
-  return user;
 };
 
 export const signOutUser = async (): Promise<void> => {

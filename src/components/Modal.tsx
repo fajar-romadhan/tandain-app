@@ -69,16 +69,19 @@ export const Modal: React.FC<ModalProps> = ({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              padding: '18px 24px',
+              gap: '12px',
+              padding: '16px 20px',
               borderBottom: '1px solid var(--border-light)',
             }}
           >
-            <h3 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text)' }}>{title}</h3>
+            <h3 style={{ fontSize: '17px', fontWeight: 700, color: 'var(--text)', lineHeight: 1.3 }}>{title}</h3>
             <button
               onClick={onClose}
               style={{
-                width: '36px',
-                height: '36px',
+                width: '40px',
+                height: '40px',
+                minWidth: '40px',
+                flexShrink: 0,
                 borderRadius: '50%',
                 display: 'flex',
                 alignItems: 'center',

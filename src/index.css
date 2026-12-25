@@ -7,6 +7,9 @@
   --bg: #F5F5F7;
   --surface: #FFFFFF;
   --surface-subtle: #FBFBFD;
+  --surface-sunken: #F5F5F7;
+  --surface-secondary: #F2F2F7;
+  --primary: #0071E3;
   --text: #1D1D1F;
   --text-secondary: #6E6E73;
   --text-tertiary: #86868B;
@@ -64,6 +67,26 @@ html, body {
   -moz-osx-font-smoothing: grayscale;
   line-height: 1.5;
   overflow-x: hidden;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.animate-spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes scaleUp {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 button {

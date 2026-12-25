@@ -1,31 +1,47 @@
 import React, { useState } from 'react';
-import { Lock, ArrowRight } from 'lucide-react';
-import type { Project, StudioProfile } from '../../types';
+import { Lock, ArrowRight, Loader2 } from 'lucide-react';
 
 interface ClientPinModalProps {
-  project: Project;
-  studio: StudioProfile;
-  onSuccess: () => void;
+  studioName?: string;
+  onVerifyPin: (pin: string) => Promise<{
+    ok: boolean;
+    error?: string;
+    remainingAttempts?: number;
+    retryAfterSeconds?: number;
+  }>;
 }
 
-export const ClientPinModal: React.FC<ClientPinModalProps> = ({ project, studio, onSuccess }) => {
+export const ClientPinModal: React.FC<ClientPinModalProps> = ({ studioName, onVerifyPin }) => {
   const [pinInput, setPinInput] = useState('');
   const [error, setError] = useState('');
-  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (failedAttempts >= 5) {
-      setError('Terlalu banyak percobaan salah. Coba lagi dalam beberapa menit ya atau tanya ke FG.');
-      return;
-    }
+    const cleaned = pinInput.trim();
+    if (!cleaned || isSubmitting) return;
 
-    if (pinInput.trim() === project.pin) {
-      onSuccess();
-    } else {
-      setFailedAttempts((prev) => prev + 1);
-      setError('PIN-nya salah nih, coba dicek lagi ya!');
-      setPinInput('');
+    setIsSubmitting(true);
+    setError('');
+    try {
+      const res = await onVerifyPin(cleaned);
+      if (!res.ok) {
+        if (res.retryAfterSeconds && res.retryAfterSeconds > 0) {
+          const mins = Math.max(1, Math.ceil(res.retryAfterSeconds / 60));
+          setError(`Terlalu banyak percobaan PIN salah. Coba lagi dalam sekitar ${mins} menit atau hubungi fotografer.`);
+        } else if (typeof res.remainingAttempts === 'number') {
+          setError(
+            res.remainingAttempts > 0
+              ? `PIN salah. Sisa ${res.remainingAttempts} percobaan sebelum jeda sementara.`
+              : 'Terlalu banyak percobaan PIN salah. Tunggu beberapa menit lalu coba lagi.'
+          );
+        } else {
+          setError(res.error || 'PIN salah, coba periksa kembali ya.');
+        }
+        setPinInput('');
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -67,21 +83,23 @@ export const ClientPinModal: React.FC<ClientPinModalProps> = ({ project, studio,
         </div>
 
         <p style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
-          {studio.studioName}
+          {studioName || 'Tandain Galeri'}
         </p>
-        <h2 style={{ fontSize: '24px', fontWeight: 700, color: 'var(--text)', marginBottom: '8px' }}>
-          {project.clientName}
+        <h2 style={{ fontSize: '22px', fontWeight: 700, color: 'var(--text)', marginBottom: '8px' }}>
+          Masukkan PIN Galeri
         </h2>
-        <p style={{ fontSize: '14px', color: 'var(--text-tertiary)', marginBottom: '28px' }}>
-          Galeri ini dikunci dengan PIN oleh fotografermu.
+        <p style={{ fontSize: '14px', color: 'var(--text-tertiary)', marginBottom: '28px', lineHeight: 1.5 }}>
+          Galeri ini dilindungi PIN oleh fotografermu. Verifikasi dilakukan langsung di server.
         </p>
 
         <form onSubmit={handleSubmit}>
           <div style={{ marginBottom: '16px' }}>
             <input
               type="password"
-              maxLength={8}
+              inputMode="numeric"
+              maxLength={16}
               autoFocus
+              disabled={isSubmitting}
               value={pinInput}
               onChange={(e) => {
                 setPinInput(e.target.value);
@@ -104,35 +122,33 @@ export const ClientPinModal: React.FC<ClientPinModalProps> = ({ project, studio,
           </div>
 
           {error && (
-            <p style={{ fontSize: '13px', color: 'var(--heart)', fontWeight: 500, marginBottom: '16px' }}>
+            <p role="alert" style={{ fontSize: '13px', color: 'var(--heart)', fontWeight: 500, marginBottom: '16px', lineHeight: 1.45 }}>
               {error}
             </p>
           )}
 
           <button
             type="submit"
+            disabled={isSubmitting || !pinInput.trim()}
             className="pill-btn pill-btn-primary"
-            style={{ width: '100%', height: '48px', fontSize: '16px', justifyContent: 'center' }}
+            style={{ width: '100%', height: '48px', fontSize: '16px', justifyContent: 'center', gap: '8px' }}
           >
-            Buka Galeri <ArrowRight size={18} />
+            {isSubmitting ? (
+              <>
+                <Loader2 size={18} className="animate-spin" /> Memeriksa PIN...
+              </>
+            ) : (
+              <>
+                Buka Galeri <ArrowRight size={18} />
+              </>
+            )}
           </button>
         </form>
 
         <div style={{ marginTop: '24px', paddingTop: '16px', borderTop: '1px solid var(--border-light)' }}>
-          {(() => {
-            const rawWa = (project.studioWhatsapp || studio.whatsapp || '').replace(/[^0-9]/g, '');
-            const targetWa = rawWa.startsWith('0') ? '62' + rawWa.slice(1) : rawWa;
-            return (
-              <a
-                href={`https://wa.me/${targetWa}?text=${encodeURIComponent(`Halo ${project.studioName || studio.studioName}, saya client ${project.clientName}. Mau tanya PIN untuk buka galeri Tandain ya.`)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{ fontSize: '13px', color: 'var(--text-secondary)', fontWeight: 500 }}
-              >
-                Lupa atau belum dapat PIN? Chat Fotografer
-              </a>
-            );
-          })()}
+          <p style={{ fontSize: '12.5px', color: 'var(--text-tertiary)', margin: 0 }}>
+            Lupa atau belum dapat PIN? Hubungi langsung fotografer yang mengirim link ini.
+          </p>
         </div>
       </div>
     </div>

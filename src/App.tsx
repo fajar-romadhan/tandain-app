@@ -3,8 +3,10 @@ import { LandingPage } from './components/LandingPage';
 import { FgDashboard } from './components/fg/FgDashboard';
 import { FgProjectDetail } from './components/fg/FgProjectDetail';
 import { ClientGallery } from './components/client/ClientGallery';
+import { ClientPinModal } from './components/client/ClientPinModal';
 import { FgNewProjectModal } from './components/fg/FgNewProjectModal';
 import { FgAuthModal } from './components/fg/FgAuthModal';
+import { StandaloneRawMatcherModal } from './components/tools/StandaloneRawMatcherModal';
 import {
   getDeviceId,
   loadCachedProjects,
@@ -14,7 +16,6 @@ import {
   createDefaultStudio,
   studioFromProject,
   clearLegacyStorage,
-  findLocalProjectBySlug,
   subscribeRealtime,
   broadcastEvent,
 } from './services/storage';
@@ -27,10 +28,10 @@ import {
   subscribeOwnerProjects,
   fetchStudioProfileFromCloud,
   saveStudioProfileToCloud,
-  fetchProjectFromCloud,
+  clientFetchProjectFromCloud,
   clientUpdateProjectInCloud,
-  subscribeProjectFromCloud,
   DEMO_TESTING_ACCOUNT,
+  type CloudWriteResult,
 } from './services/supabase';
 import { INITIAL_PROJECTS } from './services/sampleData';
 import type { Project, StudioProfile, AuthUser } from './types';
@@ -67,16 +68,25 @@ export function App() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [studio, setStudio] = useState<StudioProfile>(() => createDefaultStudio());
 
-  // --- Client gallery (opened via ?p=slug, no login) ---
+  // --- Client gallery (opened via ?p=slug, no login, strictly via RPC) ---
   const [clientSlug] = useState<string | null>(getInitialClientSlug);
   const [clientProject, setClientProject] = useState<Project | null>(null);
-  const [clientNotFound, setClientNotFound] = useState(false);
+  const [clientPin, setClientPin] = useState<string>('');
+  const [clientAccessState, setClientAccessState] = useState<
+    'loading' | 'ready' | 'pin_required' | 'expired' | 'not_found' | 'error'
+  >('loading');
+  const [clientPinStudioName, setClientPinStudioName] = useState<string>('');
+  const [clientLoadError, setClientLoadError] = useState<string>('');
 
   // --- UI ---
   const [currentView, setCurrentView] = useState<View>(() => (getInitialClientSlug() ? 'client' : 'landing'));
   const [dashboardTab, setDashboardTab] = useState<'projects' | 'settings'>('projects');
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [isRawToolOpen, setIsRawToolOpen] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('tool') === 'raw';
+  });
   const [syncError, setSyncError] = useState('');
 
   const ownerId = user?.id;
@@ -115,13 +125,13 @@ export function App() {
 
     let cancelled = false;
 
-    fetchOwnerProjects(ownerId).then((list) => {
+    fetchOwnerProjects(ownerId).then(({ projects: list, error }) => {
       if (cancelled) return;
       if (list) {
         setProjects(list);
         saveCachedProjects(ownerId, list);
       } else {
-        setSyncError('Gagal memuat galeri dari server. Periksa koneksi internet kamu.');
+        setSyncError(error || 'Gagal memuat galeri dari server. Periksa koneksi internet kamu.');
       }
     });
 
@@ -232,32 +242,50 @@ export function App() {
     }
   }, [authReady, user, currentView]);
 
-  // 5. Client gallery: load project by slug from the cloud
+  // 5. Client gallery: load project by slug via server RPC (client_get_project)
   useEffect(() => {
     if (!clientSlug) return;
     let cancelled = false;
+    setClientAccessState('loading');
+    setClientLoadError('');
 
-    fetchProjectFromCloud(clientSlug).then((proj) => {
+    clientFetchProjectFromCloud(clientSlug, undefined, getDeviceId()).then((res) => {
       if (cancelled) return;
-      let found = proj || findLocalProjectBySlug(clientSlug);
-      if (proj && (!proj.photos || proj.photos.length === 0)) {
-        const local = findLocalProjectBySlug(clientSlug);
-        if (local && local.photos && local.photos.length > 0) {
-          found = { ...proj, photos: local.photos };
-        }
-      }
-      if (!found) {
-        setClientNotFound(true);
+
+      if (res.status === 'pin_required') {
+        setClientPinStudioName(res.studioName || '');
+        setClientAccessState('pin_required');
         return;
       }
-      let opened = found;
-      if (found.status === 'belum_dibuka' && !found.locked) {
-        opened = { ...found, status: 'lagi_milih', lastOpenedAt: new Date().toISOString() };
-        if (proj) {
-          clientUpdateProjectInCloud(opened);
-        }
+
+      if (res.status === 'expired') {
+        setClientLoadError(res.error || 'Masa aktif galeri ini sudah berakhir.');
+        setClientAccessState('expired');
+        return;
+      }
+
+      if (res.status === 'not_found') {
+        setClientAccessState('not_found');
+        return;
+      }
+
+      if (res.status !== 'ok' || !res.project) {
+        setClientLoadError(res.error || 'Gagal memuat galeri dari server.');
+        setClientAccessState('error');
+        return;
+      }
+
+      let opened = res.project;
+      if (opened.status === 'belum_dibuka' && !opened.locked) {
+        opened = { ...opened, status: 'lagi_milih', lastOpenedAt: new Date().toISOString() };
+        clientUpdateProjectInCloud(opened, undefined, getDeviceId()).then((updateRes) => {
+          if (!updateRes.ok && !cancelled) {
+            setSyncError(updateRes.error || 'Gagal mencatat status buka galeri.');
+          }
+        });
       }
       setClientProject(opened);
+      setClientAccessState('ready');
     });
 
     return () => {
@@ -265,32 +293,24 @@ export function App() {
     };
   }, [clientSlug]);
 
-  // 6. Client gallery: live updates (e.g. photographer unlocks / changes quota)
+  // 6. Active polling for client gallery via secured RPC client_get_project
   const clientProjectSlug = clientProject?.slug;
   useEffect(() => {
-    if (!clientProjectSlug) return;
-    return subscribeProjectFromCloud(clientProjectSlug, (updated) => {
-      setClientProject((prev) => {
-        if (!prev) return updated;
-        return {
-          ...updated,
-          // CRITICAL: Supabase Realtime UPDATE omits TOASTed JSONB photos column.
-          // Preserve existing photos so photos NEVER vanish when FG toggles lock/unlock!
-          photos: updated.photos && updated.photos.length > 0 ? updated.photos : prev.photos,
-        };
-      });
-    });
-  }, [clientProjectSlug]);
-
-  // 6b. Active polling fallback for client gallery (ensures 100% real-time cross-device updates)
-  useEffect(() => {
-    if (!clientProjectSlug) return;
+    if (!clientProjectSlug || clientAccessState !== 'ready') return;
     let isCancelled = false;
     const poll = async () => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       try {
-        const remote = await fetchProjectFromCloud(clientProjectSlug);
-        if (isCancelled || !remote) return;
+        const res = await clientFetchProjectFromCloud(clientProjectSlug, clientPin || undefined, getDeviceId());
+        if (isCancelled) return;
+        if (res.status === 'expired') {
+          setClientProject(null);
+          setClientLoadError(res.error || 'Masa aktif galeri ini sudah berakhir.');
+          setClientAccessState('expired');
+          return;
+        }
+        if (res.status !== 'ok' || !res.project) return;
+        const remote = res.project;
         setClientProject((prev) => {
           if (!prev) return remote;
           if (
@@ -298,7 +318,8 @@ export function App() {
             prev.hasWatermark !== remote.hasWatermark ||
             prev.status !== remote.status ||
             prev.quota !== remote.quota ||
-            prev.revisionRound !== remote.revisionRound
+            prev.revisionRound !== remote.revisionRound ||
+            prev.activeSelectorDeviceId !== remote.activeSelectorDeviceId
           ) {
             return {
               ...remote,
@@ -308,7 +329,7 @@ export function App() {
           return prev;
         });
       } catch {
-        // ignore
+        // ignore transient network error
       }
     };
 
@@ -317,7 +338,42 @@ export function App() {
       isCancelled = true;
       clearInterval(interval);
     };
-  }, [clientProjectSlug]);
+  }, [clientProjectSlug, clientAccessState, clientPin]);
+
+  const handleVerifyClientPin = async (pinInput: string) => {
+    if (!clientSlug) return { ok: false, error: 'Link galeri tidak valid.' };
+    const res = await clientFetchProjectFromCloud(clientSlug, pinInput, getDeviceId());
+    if (res.status === 'ok' && res.project) {
+      let opened = res.project;
+      setClientPin(pinInput);
+      if (opened.status === 'belum_dibuka' && !opened.locked) {
+        opened = { ...opened, status: 'lagi_milih', lastOpenedAt: new Date().toISOString() };
+        clientUpdateProjectInCloud(opened, pinInput, getDeviceId()).then((updateRes) => {
+          if (!updateRes.ok) {
+            setSyncError(updateRes.error || 'Gagal mencatat status buka galeri.');
+          }
+        });
+      }
+      setClientProject(opened);
+      setClientAccessState('ready');
+      return { ok: true };
+    }
+    if (res.status === 'expired') {
+      setClientLoadError(res.error || 'Masa aktif galeri ini sudah berakhir.');
+      setClientAccessState('expired');
+      return { ok: false, error: res.error };
+    }
+    if (res.status === 'not_found') {
+      setClientAccessState('not_found');
+      return { ok: false, error: 'Galeri tidak ditemukan.' };
+    }
+    return {
+      ok: false,
+      error: res.error,
+      remainingAttempts: res.remainingAttempts,
+      retryAfterSeconds: res.retryAfterSeconds,
+    };
+  };
 
   // ---------------------------------------------------------------------------
   // Helpers
@@ -328,8 +384,10 @@ export function App() {
     if (ownerId) saveCachedProjects(ownerId, next);
   };
 
-  const reportSync = (ok: boolean, action: string) => {
-    if (!ok) setSyncError(`Gagal ${action} ke server. Perubahan belum tersimpan permanen.`);
+  const reportSyncResult = (res: CloudWriteResult, action: string) => {
+    if (!res.ok) {
+      setSyncError(res.error || `Gagal ${action} ke server. Perubahan belum tersimpan permanen.`);
+    }
   };
 
   /** Run an action only when logged in; otherwise open Google login and resume after redirect. */
@@ -353,8 +411,10 @@ export function App() {
     setCurrentView('project_detail');
   };
 
-  const handleCreateProject = (newProject: Project) => {
-    if (!ownerId) return;
+  const handleCreateProject = async (newProject: Project): Promise<CloudWriteResult> => {
+    if (!ownerId) {
+      return { ok: false, error: 'Anda belum login. Silakan login terlebih dahulu.' };
+    }
     const finalWa = newProject.studioWhatsapp || studio.whatsapp;
     const finalStudioName = newProject.studioName || studio.studioName;
     const stamped: Project = {
@@ -365,11 +425,24 @@ export function App() {
       waTemplate: newProject.waTemplate || studio.waTemplate,
       accentColor: newProject.accentColor || studio.accentColor,
     };
-    commitProjects([stamped, ...projects]);
-    setActiveProjectId(stamped.id);
+
+    // Wajib tunggu penyimpanan ke cloud berhasil — JANGAN fallback diam-diam ke localStorage!
+    const cloudResult = await saveProjectToCloud(stamped, ownerId);
+    if (!cloudResult.ok) {
+      reportSyncResult(cloudResult, 'menyimpan galeri');
+      return cloudResult;
+    }
+
+    // Hapus plaintext PIN dari state/cache lokal setelah tersimpan sebagai hash di server
+    const sanitizedForLocal: Project = {
+      ...stamped,
+      pin: undefined,
+      hasPin: Boolean(stamped.pin || stamped.hasPin),
+    };
+
+    commitProjects([sanitizedForLocal, ...projects]);
+    setActiveProjectId(sanitizedForLocal.id);
     setCurrentView('project_detail');
-    // Note: Do not force setIsCreateModalOpen(false) here so the user sees the Success Screen with Preview Button!
-    saveProjectToCloud(stamped, ownerId).then((ok) => reportSync(ok, 'menyimpan galeri'));
 
     if ((finalWa && finalWa !== studio.whatsapp) || (finalStudioName && finalStudioName !== studio.studioName)) {
       handleUpdateStudio({
@@ -378,32 +451,58 @@ export function App() {
         studioName: finalStudioName,
       });
     }
+
+    return { ok: true };
   };
 
-  const handleUpdateProject = (updated: Project) => {
-    if (!ownerId) return;
-    commitProjects(upsertInList(projects, updated));
-    // Broadcast immediately so client tab receives it in 0ms!
-    broadcastEvent({ type: 'PROJECT_UPDATED', project: updated });
-    // preservePhotos=true: never overwrite the photos column on metadata updates
-    // (lock/unlock, watermark toggle, quota change, etc.) to prevent photos from
-    // being wiped when the local cache doesn't hold the full photo array.
-    saveProjectToCloud(updated, ownerId, true).then((ok) => reportSync(ok, 'memperbarui galeri'));
+  const handleSyncProjectFromServer = (synced: Project) => {
+    commitProjects(upsertInList(projects, synced));
+  };
+
+  const handleUpdateProject = async (
+    updated: Project,
+    options?: { syncPhotos?: boolean },
+  ): Promise<CloudWriteResult> => {
+    if (!ownerId) {
+      return { ok: false, error: 'Anda belum login.' };
+    }
+    const previous = projects;
+    const sanitizedLocal: Project = {
+      ...updated,
+      pin: undefined,
+      hasPin: Boolean(updated.hasPin),
+    };
+    commitProjects(upsertInList(projects, sanitizedLocal));
+    broadcastEvent({ type: 'PROJECT_UPDATED', project: sanitizedLocal });
+
+    const res = await saveProjectToCloud(updated, ownerId, !options?.syncPhotos);
+    if (!res.ok) {
+      commitProjects(previous);
+      reportSyncResult(res, 'memperbarui galeri');
+    }
+    return res;
   };
 
   const handleDeleteProject = (id: string) => {
     if (!ownerId) return;
+    const previous = projects;
     commitProjects(projects.filter((p) => p.id !== id));
     setActiveProjectId(null);
     setCurrentView('dashboard');
-    deleteProjectFromCloud(id, ownerId).then((ok) => reportSync(ok, 'menghapus galeri'));
+    deleteProjectFromCloud(id, ownerId).then((res) => {
+      if (!res.ok) {
+        commitProjects(previous);
+        reportSyncResult(res, 'menghapus galeri');
+      }
+    });
   };
 
   const handleUpdateStudio = (updated: StudioProfile) => {
     if (!ownerId) return;
+    const prevStudio = studio;
+    const prevProjects = projects;
     setStudio(updated);
     saveCachedStudio(ownerId, updated);
-    // Keep the client-facing branding snapshot on every project in sync
     const nextProjects = projects.map((p) => ({
       ...p,
       studioName: updated.studioName,
@@ -426,7 +525,14 @@ export function App() {
           : prev
       );
     }
-    saveStudioProfileToCloud(ownerId, updated).then((ok) => reportSync(ok, 'menyimpan profil studio'));
+    saveStudioProfileToCloud(ownerId, updated).then((res) => {
+      if (!res.ok) {
+        setStudio(prevStudio);
+        saveCachedStudio(ownerId, prevStudio);
+        commitProjects(prevProjects);
+        reportSyncResult(res, 'menyimpan profil studio');
+      }
+    });
   };
 
   const handleLogout = async () => {
@@ -458,22 +564,38 @@ export function App() {
     const match = projects.find((p) => p.slug === slug || p.id === slug);
     if (!match) return;
     setClientProject(match);
-    setClientNotFound(false);
+    setClientAccessState('ready');
     setCurrentView('client');
     window.history.pushState({}, '', `${window.location.pathname}?p=${match.slug}`);
   };
 
   // ---------------------------------------------------------------------------
-  // Client handlers (go through the restricted RPC — no login needed)
+  // Client handlers (go through the restricted RPC — server enforces PIN & quota)
   // ---------------------------------------------------------------------------
 
   const applyClientUpdate = (updated: Project) => {
+    const previous = clientProject;
     setClientProject(updated);
-    // Broadcast immediately so FG tab receives client selections in 0ms!
     broadcastEvent({ type: 'PROJECT_UPDATED', project: updated });
-    // If the owner is previewing their own gallery, reflect it in the dashboard too
     if (ownerId && updated.ownerId === ownerId) commitProjects(upsertInList(projects, updated));
-    clientUpdateProjectInCloud(updated).then((ok) => reportSync(ok, 'menyimpan pilihan'));
+    clientUpdateProjectInCloud(updated, clientPin || undefined, getDeviceId()).then((res) => {
+      if (!res.ok) {
+        if (previous) setClientProject(previous);
+        reportSyncResult(res, 'menyimpan pilihan');
+        return;
+      }
+      setClientProject((curr) =>
+        curr
+          ? {
+              ...curr,
+              status: res.status || curr.status,
+              locked: typeof res.locked === 'boolean' ? res.locked : curr.locked,
+              selectedFileNames: res.selectedFileNames || curr.selectedFileNames,
+              submissionHistory: res.submissionHistory || curr.submissionHistory,
+            }
+          : curr
+      );
+    });
   };
 
   const handleClientUpdateSelections = (fileNames: string[]) => {
@@ -519,6 +641,7 @@ export function App() {
         <LandingPage
           onCreateGallery={handleCreateGallery}
           onOpenDashboard={handleOpenDashboard}
+          onOpenRawTool={() => setIsRawToolOpen(true)}
           onOpenLogin={() => setIsAuthModalOpen(true)}
           user={user}
         />
@@ -532,8 +655,11 @@ export function App() {
           defaultTab={dashboardTab}
           onSelectProject={handleSelectProject}
           onCreateProject={handleCreateProject}
+          onUpdateProject={handleUpdateProject}
+          onDeleteProject={handleDeleteProject}
           onUpdateStudio={handleUpdateStudio}
           onOpenClientView={handleOpenClientView}
+          onOpenRawTool={() => setIsRawToolOpen(true)}
           onOpenLanding={handleOpenLanding}
           onOpenLogin={() => setIsAuthModalOpen(true)}
           onLogout={handleLogout}
@@ -546,9 +672,15 @@ export function App() {
           studio={studio}
           onBack={handleOpenDashboard}
           onUpdateProject={handleUpdateProject}
+          onSyncProjectFromServer={handleSyncProjectFromServer}
           onOpenClientView={handleOpenClientView}
+          onOpenRawTool={() => setIsRawToolOpen(true)}
           onDeleteProject={handleDeleteProject}
         />
+      )}
+
+      {currentView === 'client' && clientAccessState === 'pin_required' && !clientProject && (
+        <ClientPinModal studioName={clientPinStudioName} onVerifyPin={handleVerifyClientPin} />
       )}
 
       {currentView === 'client' && clientProject && (
@@ -562,7 +694,7 @@ export function App() {
         />
       )}
 
-      {currentView === 'client' && !clientProject && (
+      {currentView === 'client' && !clientProject && clientAccessState !== 'pin_required' && (
         <div
           style={{
             minHeight: '100vh',
@@ -576,13 +708,32 @@ export function App() {
             backgroundColor: 'var(--bg)',
           }}
         >
-          <span style={{ fontSize: '40px' }}>{clientNotFound ? '🔍' : '📸'}</span>
+          <span style={{ fontSize: '40px' }}>
+            {clientAccessState === 'not_found'
+              ? '🔍'
+              : clientAccessState === 'expired'
+                ? '⏳'
+                : clientAccessState === 'error'
+                  ? '⚠️'
+                  : '📸'}
+          </span>
           <h1 style={{ fontSize: '19px', fontWeight: 700, color: 'var(--text)' }}>
-            {clientNotFound ? 'Galeri tidak ditemukan' : 'Membuka galeri...'}
+            {clientAccessState === 'not_found'
+              ? 'Galeri tidak ditemukan'
+              : clientAccessState === 'expired'
+                ? 'Masa aktif galeri telah berakhir'
+                : clientAccessState === 'error'
+                  ? 'Gagal membuka galeri'
+                  : 'Membuka galeri...'}
           </h1>
-          {clientNotFound && (
+          {clientAccessState === 'not_found' && (
             <p style={{ fontSize: '14px', color: 'var(--text-secondary)', maxWidth: '340px', lineHeight: 1.5 }}>
               Link galeri mungkin salah atau sudah dihapus. Hubungi fotografer kamu untuk meminta link terbaru.
+            </p>
+          )}
+          {(clientAccessState === 'expired' || clientAccessState === 'error') && (
+            <p style={{ fontSize: '14px', color: 'var(--text-secondary)', maxWidth: '360px', lineHeight: 1.5 }}>
+              {clientLoadError || 'Hubungi fotografer kamu untuk informasi lebih lanjut.'}
             </p>
           )}
         </div>
@@ -593,6 +744,19 @@ export function App() {
         onClose={() => setIsCreateModalOpen(false)}
         onProjectCreated={handleCreateProject}
         studio={studio}
+      />
+
+      <StandaloneRawMatcherModal
+        isOpen={isRawToolOpen}
+        onClose={() => {
+          setIsRawToolOpen(false);
+          if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tool') === 'raw') {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('tool');
+            window.history.replaceState({}, '', url.pathname + (url.search ? url.search : '') + url.hash);
+          }
+        }}
+        onCreateGallery={handleCreateGallery}
       />
 
       <FgAuthModal

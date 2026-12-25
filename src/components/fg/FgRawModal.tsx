@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import {
   CheckCircle2,
   FolderOpen,
+  FolderOutput,
   Download,
   Loader2,
   AlertCircle,
@@ -12,12 +13,13 @@ import {
 import { Modal } from '../Modal';
 import {
   isFileSystemAccessSupported,
+  scanFolderChrome,
+  copyMatchedToFolderStream,
   downloadMatchedAsZip,
   matchLocalFilesFromList,
   type CopyProgress,
   type MatchedFile,
 } from '../../services/rawMatcher';
-import { RAW_EXTENSIONS } from '../../services/rawMatcher';
 
 interface FgRawModalProps {
   isOpen: boolean;
@@ -27,71 +29,6 @@ interface FgRawModalProps {
 }
 
 type Step = 'idle' | 'scanning' | 'scanned' | 'zipping' | 'done' | 'error';
-
-// ─── Deep recursive Chrome scan (up to 5 subfolder levels) ───────────────────
-async function scanFolderRawDeep(
-  selectedFileNames: string[],
-  onProgress?: (p: CopyProgress) => void,
-): Promise<{ matched: MatchedFile[]; missing: string[]; totalBytes: number }> {
-  // @ts-expect-error showDirectoryPicker is available in Chrome/Edge
-  const dirHandle = await window.showDirectoryPicker({ mode: 'read', id: 'tandain_raw_scan' });
-
-  onProgress?.({ current: 0, total: selectedFileNames.length, currentFileName: '', statusText: 'Membaca isi folder...', phase: 'scan' });
-
-  // Build a flat index of ALL files recursively (up to 5 subfolder levels deep)
-  const fileIndex = new Map<string, File>();
-
-  async function indexDir(handle: FileSystemDirectoryHandle, depth: number) {
-    for await (const [, entry] of (handle as any).entries()) {
-      if (entry.kind === 'file') {
-        const f: File = await entry.getFile();
-        fileIndex.set(f.name.toLowerCase(), f);
-      } else if (entry.kind === 'directory' && depth < 5) {
-        await indexDir(entry, depth + 1);
-      }
-    }
-  }
-  await indexDir(dirHandle, 0);
-
-  onProgress?.({ current: 0, total: selectedFileNames.length, currentFileName: '', statusText: `Ditemukan ${fileIndex.size} file. Mencocokkan pilihan klien...`, phase: 'scan' });
-
-  // Match: for each JPG name the client chose, find the RAW file with the same base name
-  const matched: MatchedFile[] = [];
-  const missing: string[] = [];
-  let totalBytes = 0;
-  const total = selectedFileNames.length;
-
-  for (let i = 0; i < total; i++) {
-    const sel = selectedFileNames[i];
-    const base = sel.includes('.') ? sel.substring(0, sel.lastIndexOf('.')).toLowerCase() : sel.toLowerCase();
-
-    let found: MatchedFile | null = null;
-
-    for (const [lowerName, file] of fileIndex.entries()) {
-      const ext = (lowerName.split('.').pop() || '').toLowerCase();
-      const candidateBase = lowerName.includes('.')
-        ? lowerName.substring(0, lowerName.lastIndexOf('.'))
-        : lowerName;
-
-      if (candidateBase !== base) continue;
-
-      if (RAW_EXTENSIONS.includes(ext)) {
-        found = { file, name: file.name, size: file.size, extension: ext };
-        totalBytes += file.size;
-        break; // Take the first RAW match per base name
-      }
-    }
-
-    if (found) {
-      matched.push(found);
-      onProgress?.({ current: i + 1, total, currentFileName: found.name, statusText: `Mencocokkan... ${i + 1}/${total}`, phase: 'scan' });
-    } else {
-      missing.push(sel);
-    }
-  }
-
-  return { matched, missing, totalBytes };
-}
 
 export const FgRawModal: React.FC<FgRawModalProps> = ({
   isOpen,
@@ -123,7 +60,7 @@ export const FgRawModal: React.FC<FgRawModalProps> = ({
     setStep('scanning');
     setErrorMsg(null);
     try {
-      const res = await scanFolderRawDeep(selectedFileNames, setProgress);
+      const res = await scanFolderChrome(selectedFileNames, 'raw', setProgress, { maxDepth: 5 });
       setMatched(res.matched);
       setMissing(res.missing);
       setTotalBytes(res.totalBytes);
@@ -154,6 +91,28 @@ export const FgRawModal: React.FC<FgRawModalProps> = ({
     } catch (err: any) {
       setErrorMsg(err?.message || 'Gagal membaca folder.');
       setStep('error');
+    }
+  };
+
+  // ─── DIRECT STREAM COPY (Chrome/Edge — anti-OOM for 60-500+ RAWs) ──────────
+  const handleDirectCopyToFolder = async () => {
+    if (matched.length === 0) return;
+    setStep('zipping');
+    try {
+      const res = await copyMatchedToFolderStream(matched, clientName, undefined, setProgress);
+      if (res.errors.length > 0 && res.copiedCount === 0) {
+        setErrorMsg(res.errors[0]);
+        setStep('error');
+        return;
+      }
+      setStep('done');
+    } catch (err: any) {
+      if (err?.name === 'AbortError') {
+        setStep('scanned');
+      } else {
+        setErrorMsg(err?.message || 'Gagal menyalin file RAW ke folder tujuan.');
+        setStep('error');
+      }
     }
   };
 
@@ -473,28 +432,51 @@ export const FgRawModal: React.FC<FgRawModalProps> = ({
 
             {/* CTA Buttons */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {matched.length > 0 && supported && (
+                <button
+                  type="button"
+                  onClick={handleDirectCopyToFolder}
+                  style={{
+                    width: '100%',
+                    height: '58px',
+                    borderRadius: '16px',
+                    background: 'linear-gradient(135deg, #15803D 0%, #16A34A 100%)',
+                    color: '#FFFFFF',
+                    fontSize: '16px',
+                    fontWeight: 900,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '10px',
+                    boxShadow: '0 6px 20px rgba(22, 163, 74, 0.35)',
+                    border: 'none',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <FolderOutput size={22} /> Salin Langsung {matched.length} RAW ke Folder (Hemat RAM)
+                </button>
+              )}
               {matched.length > 0 && (
                 <button
                   type="button"
                   onClick={handleDownloadZip}
                   style={{
                     width: '100%',
-                    height: '60px',
-                    borderRadius: '16px',
-                    background: 'linear-gradient(135deg, #15803D 0%, #16A34A 100%)',
-                    color: '#FFFFFF',
-                    fontSize: '17px',
-                    fontWeight: 900,
+                    height: supported ? '46px' : '58px',
+                    borderRadius: '14px',
+                    background: supported ? 'var(--surface)' : 'linear-gradient(135deg, #15803D 0%, #16A34A 100%)',
+                    color: supported ? 'var(--text)' : '#FFFFFF',
+                    fontSize: supported ? '14px' : '16px',
+                    fontWeight: supported ? 700 : 900,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    gap: '12px',
-                    boxShadow: '0 6px 20px rgba(22, 163, 74, 0.40)',
-                    border: 'none',
+                    gap: '10px',
+                    border: supported ? '1.5px solid var(--border)' : 'none',
                     cursor: 'pointer',
                   }}
                 >
-                  <FileArchive size={26} /> Download {matched.length} File RAW (ZIP)
+                  <FileArchive size={20} /> Unduh sebagai .ZIP ({formatBytes(totalBytes)})
                 </button>
               )}
               <button
