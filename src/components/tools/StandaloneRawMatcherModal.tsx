@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   FolderOpen,
   FolderOutput,
@@ -13,6 +13,15 @@ import {
   FileText,
   Sparkles,
   HardDrive,
+  Play,
+  Pause,
+  ChevronDown,
+  ChevronUp,
+  SlidersHorizontal,
+  ShieldCheck,
+  Laptop,
+  MessageCircle,
+  MousePointer2,
 } from 'lucide-react';
 import { Modal } from '../Modal';
 import {
@@ -48,6 +57,36 @@ const SAMPLE_WA_TEXT = `[14.20, 25/12/2026] Kak Rina: Kak ini pilihan foto buat 
 3. 4830-4834
 4. DSC09122, DSC09125`;
 
+const MINI_COURSE_STEPS = [
+  {
+    num: '1',
+    title: 'Tempel Chat WA Apa Adanya',
+    desc: 'Salin pesan berisi daftar nomor foto dari WhatsApp klien lalu tempel ke kotak di bawah. Tanggal, jam, dan tulisan biasa otomatis diabaikan — nomor seperti "4830-4834" juga langsung diurai.',
+    tip: 'Tidak perlu merapikan teks WA satu per satu.',
+    image: '/guide/raw-wa.webp',
+    cursorX: 48,
+    cursorY: 48,
+  },
+  {
+    num: '2',
+    title: 'Pilih Folder Kamera / Harddisk',
+    desc: 'Klik "Pilih Folder Foto di Laptop" lalu pilih folder tempat file RAW tersimpan. Jika browser menampilkan kotak izin "View files / Lihat file", cukup klik Izinkan.',
+    tip: 'Aman 100%: file hanya dibaca di laptop, tidak pernah diunggah ke internet.',
+    image: '/guide/raw-wa.webp',
+    cursorX: 50,
+    cursorY: 92,
+  },
+  {
+    num: '3',
+    title: 'Klik Salin ke Folder Baru',
+    desc: 'Setelah jumlah file yang cocok muncul, klik "Salin Langsung ke Folder Baru", pilih tempat simpan (mis. Desktop/Harddisk), lalu klik Izinkan. Folder baru siap diedit di Lightroom/Photoshop!',
+    tip: 'File asli di SD Card/Harddisk tidak pernah dihapus atau dipindah.',
+    image: '/guide/raw.webp',
+    cursorX: 50,
+    cursorY: 69,
+  },
+];
+
 export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps> = ({
   isOpen,
   onClose,
@@ -58,6 +97,12 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
   const [targetTypes, setTargetTypes] = useState<RawTargetTypes>('raw');
   const [allowSuffixMatch, setAllowSuffixMatch] = useState(true);
   const [splitByFormat, setSplitByFormat] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+
+  // Built-in interactive 30-second mini course
+  const [showCourse, setShowCourse] = useState(false);
+  const [courseStep, setCourseStep] = useState(0);
+  const [coursePlaying, setCoursePlaying] = useState(true);
 
   const [step, setStep] = useState<Step>('input');
   const [progress, setProgress] = useState<CopyProgress | null>(null);
@@ -69,11 +114,23 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
   const [doneSummary, setDoneSummary] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedList, setCopiedList] = useState(false);
+  const [copiedMissing, setCopiedMissing] = useState(false);
+  const [copiedLaptopLink, setCopiedLaptopLink] = useState(false);
   const safariInputRef = useRef<HTMLInputElement | null>(null);
 
   const supported = isFileSystemAccessSupported();
+  const isMobileDevice =
+    typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
   const parsed = useMemo(() => parsePhotoListFromText(rawText), [rawText]);
+
+  useEffect(() => {
+    if (!showCourse || !coursePlaying) return;
+    const t = setInterval(() => {
+      setCourseStep((prev) => (prev + 1) % MINI_COURSE_STEPS.length);
+    }, 3200);
+    return () => clearInterval(t);
+  }, [showCourse, coursePlaying]);
 
   const resetResults = () => {
     setStep('input');
@@ -92,7 +149,7 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
       const text = await navigator.clipboard.readText();
       if (text) setRawText(text);
     } catch {
-      // Clipboard blocked by browser; user can paste manually with Ctrl/Cmd+V
+      // Clipboard diblokir browser; pengguna bisa tempel manual dengan Ctrl+V / Cmd+V
     }
   };
 
@@ -115,7 +172,7 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
       if (err?.name === 'AbortError') {
         setStep('input');
       } else {
-        setErrorMsg(err?.message || 'Gagal memindai folder sumber.');
+        setErrorMsg(err?.message || 'Gagal membaca folder foto di laptop.');
         setStep('error');
       }
     }
@@ -137,7 +194,7 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
       setTotalBytes(res.totalBytes);
       setStep('scanned');
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Gagal membaca folder lokal.');
+      setErrorMsg(err?.message || 'Gagal membaca folder foto.');
       setStep('error');
     } finally {
       e.target.value = '';
@@ -161,7 +218,9 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
         return;
       }
       const warnText = res.errors.length > 0 ? ` (${res.errors.length} file gagal disalin)` : '';
-      setDoneSummary(`${res.copiedCount} file berhasil disalin langsung ke folder "${res.destFolderName}"${warnText}. File asli tetap aman.`);
+      setDoneSummary(
+        `${res.copiedCount} foto berhasil disalin ke folder baru "${res.destFolderName}"${warnText}. File asli di harddisk/SD Card Anda tetap utuh.`
+      );
       setStep('done');
     } catch (err: any) {
       if (err?.name === 'AbortError') {
@@ -179,10 +238,13 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
     setErrorMsg(null);
     try {
       await downloadMatchedAsZip(matched, folderLabel.trim() || 'Pilihan_WA', setProgress);
-      setDoneSummary(`${matched.length} file (${formatBytes(totalBytes)}) berhasil dikemas & diunduh sebagai file .ZIP.`);
+      setDoneSummary(`${matched.length} foto (${formatBytes(totalBytes)}) berhasil dikemas & diunduh sebagai file .ZIP.`);
       setStep('done');
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Gagal membuat arsip ZIP (kemungkinan RAM browser penuh untuk ukuran file besar).');
+      setErrorMsg(
+        err?.message ||
+          'Ukuran total foto terlalu besar untuk dijadikan file ZIP sekaligus. Gunakan tombol "Salin Langsung ke Folder Baru" di Google Chrome/Edge agar tetap lancar.'
+      );
       setStep('error');
     }
   };
@@ -194,6 +256,22 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
     setTimeout(() => setCopiedList(false), 2000);
   };
 
+  const handleCopyMissingWa = () => {
+    const msg = `Halo kak, mohon dicek kembali ya — nomor foto berikut belum ketemu di folder kamera kami:\n${missing
+      .map((m, i) => `${i + 1}. ${m}`)
+      .join('\n')}\nBoleh dibantu cek lagi nomornya ya kak 🙏`;
+    navigator.clipboard.writeText(msg);
+    setCopiedMissing(true);
+    setTimeout(() => setCopiedMissing(false), 2500);
+  };
+
+  const handleCopyLaptopLink = () => {
+    const url = typeof window !== 'undefined' ? `${window.location.origin}/?tool=raw` : 'https://tandain-app.vercel.app/?tool=raw';
+    navigator.clipboard.writeText(url);
+    setCopiedLaptopLink(true);
+    setTimeout(() => setCopiedLaptopLink(false), 2500);
+  };
+
   const handleExportTxt = () => {
     const names = matched.length > 0 ? matched.map((m) => m.name) : parsed.tokens;
     const content = formatAsTxtList(names);
@@ -202,6 +280,8 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
   };
 
   const isLargeBatchForZip = totalBytes > 500 * 1024 * 1024;
+  const activeStepNum = step === 'input' ? 1 : step === 'scanning' || step === 'scanned' ? 2 : 3;
+  const activeCourse = MINI_COURSE_STEPS[courseStep];
 
   return (
     <Modal
@@ -211,33 +291,261 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
         onClose();
       }}
       title="Sortir & Salin RAW dari Chat WA (Gratis)"
-      maxWidth="640px"
+      maxWidth="650px"
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-        {/* Top info banner */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        {/* ─── 3-STEP VISUAL ROADMAP + MINI COURSE TOGGLE ────────────────── */}
         <div
           style={{
             padding: '12px 14px',
-            borderRadius: '14px',
-            backgroundColor: '#F5F5F7',
-            border: '1px solid var(--border-light)',
-            fontSize: '12.5px',
-            color: 'var(--text-secondary)',
-            lineHeight: 1.55,
+            borderRadius: '16px',
+            backgroundColor: '#F5F7FA',
+            border: '1px solid #E2E8F0',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '10px',
           }}
         >
-          <strong style={{ color: 'var(--text)' }}>Tidak perlu login & tidak wajib pakai galeri Tandain.</strong>{' '}
-          Tempel langsung daftar 60–100+ nomor foto dari chat WhatsApp klien, pilih folder RAW di laptop, lalu salin otomatis ke folder baru.{' '}
-          <b>100% lokal di laptop</b> (file tidak pernah diunggah ke server).
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+            <span style={{ fontSize: '12.5px', fontWeight: 800, color: '#0F172A' }}>
+              Cukup 3 Langkah Mudah (Tanpa Login)
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setShowCourse((v) => !v);
+                setCourseStep(0);
+                setCoursePlaying(true);
+              }}
+              className="pill-btn"
+              style={{
+                height: '32px',
+                padding: '0 12px',
+                fontSize: '12px',
+                fontWeight: 700,
+                gap: '5px',
+                backgroundColor: showCourse ? '#0F172A' : '#E0F2FE',
+                color: showCourse ? '#FFFFFF' : '#0369A1',
+                borderRadius: '999px',
+              }}
+            >
+              <Play size={12} fill="currentColor" />
+              {showCourse ? 'Tutup Cara Pakai' : 'Lihat Cara Pakai (30 Detik)'}
+            </button>
+          </div>
+
+          {/* 3-Step Indicator Pills */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
+            {[
+              { n: 1, text: 'Tempel Chat WA' },
+              { n: 2, text: 'Pilih Folder RAW' },
+              { n: 3, text: 'Salin Otomatis' },
+            ].map((s) => {
+              const isCurrent = activeStepNum === s.n;
+              const isPassed = activeStepNum > s.n;
+              return (
+                <div
+                  key={s.n}
+                  style={{
+                    padding: '7px 8px',
+                    borderRadius: '10px',
+                    backgroundColor: isCurrent ? '#FFFFFF' : isPassed ? '#DCFCE7' : 'rgba(255,255,255,0.55)',
+                    border: isCurrent ? '1.5px solid #0071E3' : isPassed ? '1px solid #86EFAC' : '1px solid #E2E8F0',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    fontSize: '11.5px',
+                    fontWeight: isCurrent || isPassed ? 700 : 500,
+                    color: isPassed ? '#166534' : isCurrent ? '#0071E3' : '#64748B',
+                  }}
+                >
+                  <span
+                    style={{
+                      width: '20px',
+                      height: '20px',
+                      borderRadius: '50%',
+                      flexShrink: 0,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: '11px',
+                      fontWeight: 800,
+                      backgroundColor: isPassed ? '#16A34A' : isCurrent ? '#0071E3' : '#CBD5E1',
+                      color: '#FFFFFF',
+                    }}
+                  >
+                    {isPassed ? '✓' : s.n}
+                  </span>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.text}</span>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* ─── BUILT-IN 30-SECOND INTERACTIVE MINI COURSE ───────────────── */}
+          {showCourse && (
+            <div
+              style={{
+                marginTop: '2px',
+                borderRadius: '14px',
+                overflow: 'hidden',
+                border: '1px solid #CBD5E1',
+                backgroundColor: '#0F172A',
+              }}
+            >
+              <div style={{ position: 'relative', width: '100%', aspectRatio: '16 / 9', overflow: 'hidden', backgroundColor: '#F5F5F7' }}>
+                <div
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    position: 'relative',
+                    transform: 'scale(1.06)',
+                    transformOrigin: `${Math.max(15, Math.min(85, activeCourse.cursorX))}% ${Math.max(15, Math.min(85, activeCourse.cursorY))}%`,
+                    transition: 'transform 0.65s ease, transform-origin 0.65s ease',
+                  }}
+                >
+                  <img
+                    src={activeCourse.image}
+                    alt={activeCourse.title}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                  />
+                  <div
+                    style={{
+                      position: 'absolute',
+                      left: `${activeCourse.cursorX}%`,
+                      top: `${activeCourse.cursorY}%`,
+                      transform: 'translate(-3px, -3px)',
+                      transition: 'left 0.6s ease, top 0.6s ease',
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    <span
+                      key={courseStep}
+                      style={{
+                        position: 'absolute',
+                        left: '-13px',
+                        top: '-13px',
+                        width: '30px',
+                        height: '30px',
+                        borderRadius: '50%',
+                        border: '2.5px solid #0071E3',
+                        backgroundColor: 'rgba(0, 113, 227, 0.25)',
+                        animation: 'scaleUp 0.45s ease-out forwards',
+                      }}
+                    />
+                    <div style={{ filter: 'drop-shadow(0 3px 6px rgba(0,0,0,0.45))' }}>
+                      <MousePointer2 size={22} fill="#FFFFFF" stroke="#0F172A" strokeWidth={2.2} />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Clean caption below visual */}
+              <div style={{ padding: '12px 14px', color: '#F8FAFC', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                  <span style={{ fontSize: '13px', fontWeight: 800, color: '#38BDF8' }}>
+                    Langkah {activeCourse.num}/3 · {activeCourse.title}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setCoursePlaying((p) => !p)}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: '999px',
+                      backgroundColor: 'rgba(255,255,255,0.12)',
+                      color: '#F8FAFC',
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                    }}
+                  >
+                    {coursePlaying ? <Pause size={11} /> : <Play size={11} />}
+                    {coursePlaying ? 'Jeda' : 'Putar'}
+                  </button>
+                </div>
+                <p style={{ margin: 0, fontSize: '12.5px', lineHeight: 1.5, color: '#E2E8F0' }}>{activeCourse.desc}</p>
+                <div style={{ fontSize: '11.5px', color: '#86EFAC', fontWeight: 600 }}>💡 {activeCourse.tip}</div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px', paddingTop: '2px' }}>
+                  {MINI_COURSE_STEPS.map((cs, idx) => (
+                    <button
+                      key={cs.num}
+                      type="button"
+                      onClick={() => {
+                        setCourseStep(idx);
+                        setCoursePlaying(false);
+                      }}
+                      style={{
+                        padding: '6px 8px',
+                        borderRadius: '8px',
+                        fontSize: '11px',
+                        fontWeight: idx === courseStep ? 800 : 500,
+                        backgroundColor: idx === courseStep ? '#0071E3' : 'rgba(255,255,255,0.08)',
+                        color: '#FFFFFF',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {cs.num}. {cs.title.split(' ').slice(0, 2).join(' ')}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
-        {/* STEP 1: INPUT WA TEXT */}
+        {/* Real-World Mobile Helper Card (when photographer opens from HP/IG/WA) */}
+        {isMobileDevice && step === 'input' && (
+          <div
+            style={{
+              padding: '12px 14px',
+              borderRadius: '14px',
+              backgroundColor: '#EFF6FF',
+              border: '1px solid #BFDBFE',
+              fontSize: '12.5px',
+              color: '#1E3A8A',
+              lineHeight: 1.5,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '8px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 800 }}>
+              <Laptop size={15} /> Membuka dari HP?
+            </div>
+            <span>
+              Untuk menyalin file RAW langsung dari SD Card / harddisk, buka halaman ini di <b>Google Chrome atau Edge di Laptop/PC</b>. Anda tetap bisa tes tempel daftar chat WA di sini dulu.
+            </span>
+            <button
+              type="button"
+              onClick={handleCopyLaptopLink}
+              className="pill-btn"
+              style={{
+                alignSelf: 'flex-start',
+                height: '36px',
+                padding: '0 12px',
+                fontSize: '12px',
+                fontWeight: 700,
+                backgroundColor: '#2563EB',
+                color: '#FFFFFF',
+                gap: '6px',
+                borderRadius: '999px',
+              }}
+            >
+              {copiedLaptopLink ? <Check size={14} /> : <Copy size={14} />}
+              {copiedLaptopLink ? 'Link Tersalin! Kirim ke WA Anda untuk buka di Laptop' : 'Salin Link untuk Dibuka di Laptop'}
+            </button>
+          </div>
+        )}
+
+        {/* ─── STEP 1: INPUT WA TEXT ─────────────────────────────────────── */}
         {step === 'input' && (
           <>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '6px', flexWrap: 'wrap' }}>
-                <label style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text)' }}>
-                  1. Tempel Daftar Nomor / Nama Foto dari WhatsApp
+                <label style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--text)' }}>
+                  1. Tempel Isi Chat WhatsApp dari Klien
                 </label>
                 <div style={{ display: 'flex', gap: '6px' }}>
                   <button
@@ -254,7 +562,7 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
                     className="pill-btn pill-btn-ghost"
                     style={{ height: '36px', fontSize: '12px', padding: '0 12px' }}
                   >
-                    Isi Contoh
+                    Coba Contoh
                   </button>
                   {rawText && (
                     <button
@@ -273,13 +581,13 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
               <textarea
                 value={rawText}
                 onChange={(e) => setRawText(e.target.value)}
-                rows={5}
-                placeholder={'Tempel langsung chat WA klien di sini...\nContoh:\n1. IMG_4821.JPG\n2. 4825, 4829, 4830-4835\n3. DSC09122 (yang candid)'}
+                rows={4}
+                placeholder={'Tempel langsung pesan WA klien apa adanya di sini...\nContoh:\n1. IMG_4821.JPG\n2. 4825, 4830-4835 (yang candid)'}
                 style={{
                   width: '100%',
                   padding: '12px 14px',
                   borderRadius: '14px',
-                  border: '1px solid var(--border)',
+                  border: '1.5px solid var(--border)',
                   backgroundColor: 'var(--bg)',
                   fontSize: '16px',
                   lineHeight: 1.5,
@@ -305,15 +613,15 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
                   <>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', color: '#1B5E20', fontWeight: 700 }}>
                       <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <CheckCircle2 size={15} /> {parsed.tokens.length} nomor/nama foto terdeteksi
+                        <CheckCircle2 size={15} /> {parsed.tokens.length} foto siap dicari
                       </span>
                       <span style={{ fontSize: '11.5px', fontWeight: 500, color: '#2E7D32' }}>
                         {parsed.rangesExpanded > 0 ? `${parsed.rangesExpanded} rentang diurai · ` : ''}
-                        {parsed.duplicatesRemoved > 0 ? `${parsed.duplicatesRemoved} duplikat dibuang` : 'Siap dipindai'}
+                        {parsed.duplicatesRemoved > 0 ? `${parsed.duplicatesRemoved} dobel dibuang` : 'Langsung pilih folder di bawah'}
                       </span>
                     </div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px', marginTop: '8px' }}>
-                      {parsed.tokens.slice(0, 14).map((tok) => (
+                      {parsed.tokens.slice(0, 12).map((tok) => (
                         <span
                           key={tok}
                           style={{
@@ -322,157 +630,152 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
                             padding: '2px 8px',
                             borderRadius: '999px',
                             backgroundColor: '#FFFFFF',
-                            color: '#1B5E20',
                             border: '1px solid #A5D6A7',
+                            color: '#1B5E20',
                             fontFamily: 'monospace',
                           }}
                         >
                           {tok}
                         </span>
                       ))}
-                      {parsed.tokens.length > 14 && (
-                        <span style={{ fontSize: '11px', color: '#2E7D32', fontWeight: 600, padding: '2px 6px' }}>
-                          +{parsed.tokens.length - 14} lainnya
+                      {parsed.tokens.length > 12 && (
+                        <span style={{ fontSize: '11px', fontWeight: 700, color: '#2E7D32', padding: '2px 6px' }}>
+                          +{parsed.tokens.length - 12} lainnya
                         </span>
                       )}
                     </div>
                   </>
                 ) : (
                   <span style={{ color: 'var(--text-tertiary)' }}>
-                    Mendukung nama file penuh (<code>IMG_4821.JPG</code>), 4 digit terakhir (<code>4821</code>), maupun rentang (<code>4821-4825</code>). Tanggal & jam chat WA diabaikan otomatis.
+                    Otomatis membaca nama foto penuh (<code>IMG_4821.JPG</code>), 4 angka terakhir (<code>4821</code>), maupun rentang (<code>4821-4825</code>). Tanggal & jam WA otomatis diabaikan.
                   </span>
                 )}
               </div>
             </div>
 
-            {/* Options Grid */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
-              <div>
-                <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, marginBottom: '6px' }}>
-                  2. Format File yang Diambil
-                </label>
-                <div style={{ display: 'flex', gap: '6px' }}>
-                  {(
-                    [
-                      { id: 'raw', label: 'RAW Saja' },
-                      { id: 'jpg', label: 'JPG Saja' },
-                      { id: 'both', label: 'RAW + JPG' },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setTargetTypes(opt.id)}
-                      style={{
-                        flex: 1,
-                        height: '38px',
-                        borderRadius: '10px',
-                        fontSize: '12px',
-                        fontWeight: 700,
-                        border: targetTypes === opt.id ? '1.5px solid var(--accent)' : '1px solid var(--border)',
-                        backgroundColor: targetTypes === opt.id ? 'rgba(0, 122, 255, 0.1)' : 'var(--surface)',
-                        color: targetTypes === opt.id ? 'var(--accent)' : 'var(--text-secondary)',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, marginBottom: '6px' }}>
-                  Nama Folder Hasil (Opsional)
-                </label>
-                <input
-                  type="text"
-                  value={folderLabel}
-                  onChange={(e) => setFolderLabel(e.target.value)}
-                  placeholder="Misal: Wedding_Rina"
-                  style={{
-                    width: '100%',
-                    height: '38px',
-                    padding: '0 12px',
-                    borderRadius: '10px',
-                    border: '1px solid var(--border)',
-                    backgroundColor: 'var(--bg)',
-                    fontSize: '16px',
-                    outline: 'none',
-                    boxSizing: 'border-box',
-                  }}
-                />
+            {/* STEP 2: SIMPLE FORMAT CHOICE */}
+            <div>
+              <label style={{ display: 'block', fontSize: '13.5px', fontWeight: 700, marginBottom: '6px', color: 'var(--text)' }}>
+                2. Jenis File yang Mau Diambil
+              </label>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                {(
+                  [
+                    { id: 'raw', label: 'RAW Saja' },
+                    { id: 'jpg', label: 'JPG Saja' },
+                    { id: 'both', label: 'RAW + JPG' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setTargetTypes(opt.id)}
+                    style={{
+                      flex: 1,
+                      height: '42px',
+                      borderRadius: '12px',
+                      fontSize: '13px',
+                      fontWeight: 700,
+                      border: targetTypes === opt.id ? '2px solid var(--accent)' : '1px solid var(--border)',
+                      backgroundColor: targetTypes === opt.id ? 'rgba(0, 122, 255, 0.1)' : 'var(--surface)',
+                      color: targetTypes === opt.id ? 'var(--accent)' : 'var(--text-secondary)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
             </div>
 
-            {/* Smart Checkboxes */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12.5px', color: 'var(--text-secondary)' }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={allowSuffixMatch}
-                  onChange={(e) => setAllowSuffixMatch(e.target.checked)}
-                  style={{ width: '16px', height: '16px' }}
-                />
-                <span>
-                  Cocokkan <b>akhiran angka</b> (mis. teks <code>4821</code> otomatis cocok dengan <code>IMG_4821.CR3</code> / <code>DSC04821.ARW</code>)
+            {/* OPTIONAL ADVANCED SETTINGS (Collapsed by default for simplicity) */}
+            <div style={{ borderRadius: '12px', border: '1px solid var(--border-light)', backgroundColor: '#FAFAFC', overflow: 'hidden' }}>
+              <button
+                type="button"
+                onClick={() => setShowAdvanced((v) => !v)}
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                  color: 'var(--text-secondary)',
+                  cursor: 'pointer',
+                }}
+              >
+                <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <SlidersHorizontal size={14} /> Pengaturan Tambahan (Nama Folder & Opsi) — Opsional
                 </span>
-              </label>
+                {showAdvanced ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+              </button>
 
-              {targetTypes === 'both' && supported && (
-                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={splitByFormat}
-                    onChange={(e) => setSplitByFormat(e.target.checked)}
-                    style={{ width: '16px', height: '16px' }}
-                  />
-                  <span>
-                    Pisahkan otomatis ke folder <code>RAW/</code> dan <code>JPG/</code> saat menyalin
-                  </span>
-                </label>
+              {showAdvanced && (
+                <div style={{ padding: '0 12px 12px', display: 'flex', flexDirection: 'column', gap: '10px', borderTop: '1px solid var(--border-light)', paddingTop: '10px' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, marginBottom: '5px', color: 'var(--text)' }}>
+                      Nama Folder Hasil (Default: Pilihan_WA)
+                    </label>
+                    <input
+                      type="text"
+                      value={folderLabel}
+                      onChange={(e) => setFolderLabel(e.target.value)}
+                      placeholder="Misal: Wedding_Rina"
+                      style={{
+                        width: '100%',
+                        height: '40px',
+                        padding: '0 12px',
+                        borderRadius: '10px',
+                        border: '1px solid var(--border)',
+                        backgroundColor: '#FFFFFF',
+                        fontSize: '16px',
+                        outline: 'none',
+                        boxSizing: 'border-box',
+                      }}
+                    />
+                  </div>
+
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '12.5px', color: 'var(--text-secondary)' }}>
+                    <input
+                      type="checkbox"
+                      checked={allowSuffixMatch}
+                      onChange={(e) => setAllowSuffixMatch(e.target.checked)}
+                      style={{ width: '16px', height: '16px' }}
+                    />
+                    <span>
+                      Cocokkan <b>4 angka terakhir</b> (mis. teks <code>4821</code> otomatis cocok dengan <code>IMG_4821.CR3</code>)
+                    </span>
+                  </label>
+
+                  {targetTypes === 'both' && supported && (
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '12.5px', color: 'var(--text-secondary)' }}>
+                      <input
+                        type="checkbox"
+                        checked={splitByFormat}
+                        onChange={(e) => setSplitByFormat(e.target.checked)}
+                        style={{ width: '16px', height: '16px' }}
+                      />
+                      <span>
+                        Pisahkan otomatis ke folder <code>RAW/</code> dan <code>JPG/</code> saat menyalin
+                      </span>
+                    </label>
+                  )}
+                </div>
               )}
             </div>
 
-            {/* Scan Trigger Button */}
-            {supported ? (
-              <button
-                type="button"
-                disabled={parsed.tokens.length === 0}
-                onClick={handleScanChrome}
-                className="pill-btn pill-btn-primary"
-                style={{
-                  width: '100%',
-                  height: '48px',
-                  fontSize: '15px',
-                  fontWeight: 700,
-                  justifyContent: 'center',
-                  gap: '8px',
-                  opacity: parsed.tokens.length === 0 ? 0.5 : 1,
-                }}
-              >
-                <FolderOpen size={18} /> Pilih Folder Master di Laptop ({parsed.tokens.length} target)
-              </button>
-            ) : (
-              <div>
-                <input
-                  ref={safariInputRef}
-                  type="file"
-                  // @ts-expect-error webkitdirectory supported on Safari/Firefox
-                  webkitdirectory=""
-                  directory=""
-                  multiple
-                  onChange={handleSafariSelect}
-                  style={{ display: 'none' }}
-                />
+            {/* STEP 3: PRIMARY ACTION BUTTON + SAFETY REASSURANCE */}
+            <div>
+              {supported ? (
                 <button
                   type="button"
                   disabled={parsed.tokens.length === 0}
-                  onClick={() => safariInputRef.current?.click()}
+                  onClick={handleScanChrome}
                   className="pill-btn pill-btn-primary"
                   style={{
                     width: '100%',
-                    height: '48px',
+                    height: '50px',
                     fontSize: '15px',
                     fontWeight: 700,
                     justifyContent: 'center',
@@ -480,25 +783,77 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
                     opacity: parsed.tokens.length === 0 ? 0.5 : 1,
                   }}
                 >
-                  <FolderOpen size={18} /> Pilih Folder Master ({parsed.tokens.length} target)
+                  <FolderOpen size={18} />
+                  {parsed.tokens.length > 0
+                    ? `Pilih Folder Foto di Laptop (${parsed.tokens.length} foto)`
+                    : 'Tempel Daftar Foto Dulu di Atas'}
                 </button>
-                <p style={{ fontSize: '11.5px', color: 'var(--text-tertiary)', marginTop: '6px', textAlign: 'center' }}>
-                  Tip: Gunakan <b>Chrome atau Edge di laptop</b> untuk fitur salin langsung ke folder baru (lebih ringan dan cepat untuk 60–500+ RAW).
-                </p>
+              ) : (
+                <div>
+                  <input
+                    ref={safariInputRef}
+                    type="file"
+                    // @ts-expect-error webkitdirectory supported on Safari/Firefox
+                    webkitdirectory=""
+                    directory=""
+                    multiple
+                    onChange={handleSafariSelect}
+                    style={{ display: 'none' }}
+                  />
+                  <button
+                    type="button"
+                    disabled={parsed.tokens.length === 0}
+                    onClick={() => safariInputRef.current?.click()}
+                    className="pill-btn pill-btn-primary"
+                    style={{
+                      width: '100%',
+                      height: '50px',
+                      fontSize: '15px',
+                      fontWeight: 700,
+                      justifyContent: 'center',
+                      gap: '8px',
+                      opacity: parsed.tokens.length === 0 ? 0.5 : 1,
+                    }}
+                  >
+                    <FolderOpen size={18} />
+                    {parsed.tokens.length > 0
+                      ? `Pilih Folder Foto (${parsed.tokens.length} foto)`
+                      : 'Tempel Daftar Foto Dulu di Atas'}
+                  </button>
+                </div>
+              )}
+
+              <div
+                style={{
+                  marginTop: '8px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  fontSize: '12px',
+                  color: 'var(--text-secondary)',
+                  textAlign: 'center',
+                  lineHeight: 1.45,
+                }}
+              >
+                <ShieldCheck size={15} color="#16A34A" style={{ flexShrink: 0 }} />
+                <span>
+                  <b>100% Aman:</b> File asli tidak dihapus & tidak diunggah. Bila browser menanyakan izin akses folder, klik <b>Izinkan</b>.
+                </span>
               </div>
-            )}
+            </div>
           </>
         )}
 
-        {/* STEP 2: SCANNING / PROCESSING */}
+        {/* ─── STEP 2: SCANNING / PROCESSING ─────────────────────────────── */}
         {(step === 'scanning' || step === 'processing') && (
           <div style={{ textAlign: 'center', padding: '28px 12px' }}>
             <Loader2 size={36} color="var(--accent)" className="animate-spin" style={{ margin: '0 auto 14px' }} />
             <h4 style={{ fontSize: '16px', fontWeight: 700, marginBottom: '6px' }}>
-              {step === 'scanning' ? 'Memindai & Mencocokkan File...' : 'Menyalin File Secara Lokal...'}
+              {step === 'scanning' ? 'Mencari Foto yang Cocok di Folder Anda...' : 'Sedang Menyalin Foto ke Folder Baru...'}
             </h4>
             <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '12px' }}>
-              {progress?.statusText || 'Mohon tunggu sebentar...'}
+              {progress?.statusText || 'Mohon tunggu sebentar, jangan tutup halaman ini...'}
             </p>
             {progress && progress.total > 0 && (
               <div style={{ maxWidth: '340px', margin: '0 auto' }}>
@@ -520,7 +875,7 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
           </div>
         )}
 
-        {/* STEP 3: SCANNED RESULTS */}
+        {/* ─── STEP 3: SCANNED RESULTS ───────────────────────────────────── */}
         {step === 'scanned' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
             <div
@@ -534,14 +889,34 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 800, fontSize: '15px', color: matched.length > 0 ? '#1B5E20' : '#B25E00' }}>
                 {matched.length > 0 ? <CheckCircle2 size={20} /> : <AlertCircle size={20} />}
                 <span>
-                  Cocok: {matched.length} file ({formatBytes(totalBytes)}) dari {totalScannedFiles} file dipindai
+                  Ketemu: {matched.length} foto ({formatBytes(totalBytes)}) dari {totalScannedFiles} file di folder
                 </span>
               </div>
               {missing.length > 0 && (
-                <p style={{ fontSize: '12.5px', color: '#B25E00', marginTop: '8px', lineHeight: 1.5 }}>
-                  <b>{missing.length} nomor tidak ditemukan:</b> {missing.slice(0, 12).join(', ')}
-                  {missing.length > 12 ? `, +${missing.length - 12} lainnya` : ''}
-                </p>
+                <div style={{ marginTop: '10px', padding: '10px 12px', borderRadius: '10px', backgroundColor: 'rgba(255,255,255,0.75)', border: '1px solid #FDE68A' }}>
+                  <p style={{ fontSize: '12.5px', color: '#92400E', margin: '0 0 8px', lineHeight: 1.5 }}>
+                    <b>{missing.length} nomor belum ketemu</b> (bisa jadi klien salah ketik): {missing.slice(0, 12).join(', ')}
+                    {missing.length > 12 ? `, +${missing.length - 12} lainnya` : ''}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleCopyMissingWa}
+                    className="pill-btn"
+                    style={{
+                      height: '34px',
+                      padding: '0 12px',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      gap: '6px',
+                      backgroundColor: '#25D366',
+                      color: '#FFFFFF',
+                      borderRadius: '999px',
+                    }}
+                  >
+                    {copiedMissing ? <Check size={13} /> : <MessageCircle size={13} />}
+                    {copiedMissing ? 'Pesan Tersalin! Tinggal Tempel ke WA Klien' : 'Salin Pesan Konfirmasi ke WA Klien'}
+                  </button>
+                </div>
               )}
               {duplicateWarnings.length > 0 && (
                 <p style={{ fontSize: '12px', color: '#8A4B08', marginTop: '8px', lineHeight: 1.5 }}>
@@ -559,7 +934,7 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
                     className="pill-btn pill-btn-primary"
                     style={{
                       width: '100%',
-                      height: '48px',
+                      height: '50px',
                       fontSize: '15px',
                       fontWeight: 700,
                       justifyContent: 'center',
@@ -583,7 +958,7 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
                     gap: '8px',
                   }}
                 >
-                  <FileArchive size={16} /> Unduh sebagai .ZIP ({formatBytes(totalBytes)})
+                  <FileArchive size={16} /> Unduh sebagai File .ZIP ({formatBytes(totalBytes)})
                 </button>
 
                 {isLargeBatchForZip && (
@@ -600,7 +975,7 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
                     style={{ flex: 1, height: '38px', fontSize: '12.5px', justifyContent: 'center', gap: '6px' }}
                   >
                     {copiedList ? <Check size={14} color="#2E7D32" /> : <Copy size={14} />}
-                    {copiedList ? 'Tersalin!' : 'Salin Nama File'}
+                    {copiedList ? 'Tersalin!' : 'Salin Daftar Nama File'}
                   </button>
                   <button
                     type="button"
@@ -608,7 +983,7 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
                     className="pill-btn pill-btn-ghost"
                     style={{ flex: 1, height: '38px', fontSize: '12.5px', justifyContent: 'center', gap: '6px' }}
                   >
-                    <FileText size={14} /> Export .TXT
+                    <FileText size={14} /> Simpan Daftar .TXT
                   </button>
                 </div>
               </div>
@@ -620,12 +995,12 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
               className="pill-btn pill-btn-ghost"
               style={{ height: '38px', fontSize: '13px', justifyContent: 'center' }}
             >
-              ← Ubah Daftar / Pilih Folder Lain
+              ← Kembali & Ubah Daftar
             </button>
           </div>
         )}
 
-        {/* STEP 4: DONE */}
+        {/* ─── STEP 4: DONE ──────────────────────────────────────────────── */}
         {step === 'done' && (
           <div style={{ textAlign: 'center', padding: '16px 8px' }}>
             <div
@@ -643,12 +1018,11 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
             >
               <CheckCircle2 size={32} />
             </div>
-            <h4 style={{ fontSize: '18px', fontWeight: 800, marginBottom: '6px' }}>Sortir RAW Selesai!</h4>
+            <h4 style={{ fontSize: '18px', fontWeight: 800, marginBottom: '6px' }}>Semua Foto Sudah Tersalin!</h4>
             <p style={{ fontSize: '13.5px', color: 'var(--text-secondary)', lineHeight: 1.55, marginBottom: '18px' }}>
               {doneSummary}
             </p>
 
-            {/* Subtle PLG bridge to Tandain Gallery */}
             {onCreateGallery && (
               <div
                 style={{
@@ -661,10 +1035,10 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
                 }}
               >
                 <p style={{ fontSize: '13px', fontWeight: 700, color: '#1E3A8A', margin: '0 0 4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Sparkles size={15} /> Capek rekap chat WA manual begini?
+                  <Sparkles size={15} /> Mau lebih praktis tanpa rekap chat WA lagi?
                 </p>
                 <p style={{ fontSize: '12px', color: '#1E40AF', margin: '0 0 10px', lineHeight: 1.5 }}>
-                  Untuk proyek berikutnya, buat link galeri Tandain dari folder Google Drive Anda — klien tinggal tap ❤️ di HP dan daftarnya langsung rapi!
+                  Untuk klien berikutnya, cukup kirim link galeri Tandain dari Google Drive Anda — klien tinggal tap ❤️ di HP dan daftarnya langsung rapi!
                 </p>
                 <button
                   type="button"
@@ -674,7 +1048,7 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
                     onCreateGallery();
                   }}
                   className="pill-btn pill-btn-primary"
-                  style={{ height: '36px', fontSize: '12.5px', padding: '0 14px', gap: '6px' }}
+                  style={{ height: '38px', fontSize: '12.5px', padding: '0 14px', gap: '6px' }}
                 >
                   <HardDrive size={14} /> Buat Galeri Tandain Gratis
                 </button>
@@ -685,26 +1059,26 @@ export const StandaloneRawMatcherModal: React.FC<StandaloneRawMatcherModalProps>
               type="button"
               onClick={resetResults}
               className="pill-btn pill-btn-secondary"
-              style={{ width: '100%', height: '42px', fontSize: '13.5px', justifyContent: 'center' }}
+              style={{ width: '100%', height: '44px', fontSize: '13.5px', justifyContent: 'center' }}
             >
-              Sortir Daftar Lainnya
+              Sortir Daftar Foto Lainnya
             </button>
           </div>
         )}
 
-        {/* STEP 5: ERROR */}
+        {/* ─── STEP 5: ERROR ─────────────────────────────────────────────── */}
         {step === 'error' && (
           <div style={{ textAlign: 'center', padding: '16px 8px' }}>
             <AlertCircle size={36} color="var(--heart)" style={{ margin: '0 auto 10px' }} />
             <h4 style={{ fontSize: '16px', fontWeight: 700, marginBottom: '6px' }}>Proses Terhenti</h4>
             <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '16px', lineHeight: 1.5 }}>
-              {errorMsg || 'Terjadi kesalahan saat membaca atau menyalin file.'}
+              {errorMsg || 'Terjadi kendala saat membaca atau menyalin file.'}
             </p>
             <button
               type="button"
               onClick={resetResults}
               className="pill-btn pill-btn-secondary"
-              style={{ height: '40px', fontSize: '13px', padding: '0 18px' }}
+              style={{ height: '42px', fontSize: '13.5px', padding: '0 20px' }}
             >
               Coba Lagi
             </button>

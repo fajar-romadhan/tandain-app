@@ -379,10 +379,10 @@ const COURSE_LESSONS: CourseLesson[] = [
         zoom: 1.08,
       },
       {
-        label: 'Pilih Folder & Salin',
-        caption: 'Klik "Pilih Folder Master di Laptop" — seluruh foto yang cocok langsung tersalin rapi ke folder baru!',
+        label: 'Pilih Folder & Izinkan',
+        caption: 'Klik "Pilih Folder Foto di Laptop", arahkan ke SD Card/Harddisk, klik "Izinkan" bila browser bertanya — semua RAW langsung tersalin rapi!',
         image: '/guide/raw-wa.webp',
-        imageAlt: 'Tombol Pilih Folder Master di Laptop',
+        imageAlt: 'Tombol Pilih Folder Foto di Laptop',
         cursorX: 50,
         cursorY: 92,
         click: true,
